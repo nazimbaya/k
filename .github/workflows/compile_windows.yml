@@ -1,0 +1,40 @@
+name: New Build Windows App
+
+on:
+  # Se déclenche quand on push sur la branche main ou master
+  push:
+    branches: [ "main", "master" ]
+  # Permet de lancer le build manuellement depuis l'interface GitHub
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      # 1. Récupérer le code
+      - uses: actions/checkout@v4
+
+      # 2. Installer Flutter sur le serveur Windows
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      # 3. Activer le support Windows
+      - name: Enable Windows Support
+        run: flutter config --enable-windows-desktop
+
+      # 4. Télécharger les dépendances
+      - name: Get dependencies
+        run: flutter pub get
+
+      # 5. Lancer la compilation (Release)
+      - name: Build Windows Release
+        run: flutter build windows --release
+
+      # 6. Compresser et envoyer le résultat pour que vous puissiez le télécharger
+      - name: Upload Release Build
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-app-release
+          path: build/windows/x64/runner/Release/

@@ -1,0 +1,119 @@
+{
+  "project_info": {
+    "project_number": "70860820399",
+    "firebase_url": "https://forum-fd15c-default-rtdb.europe-west1.firebasedatabase.app",
+    "project_id": "forum-fd15c",
+    "storage_bucket": "forum-fd15c.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:70860820399:android:4a05097a16a54d3820e95a",
+        "android_client_info": {
+          "package_name": "com.example.admin_pharmacie"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCimZqbUDw-md5KFW3PgUJaeY9-oAFZeRU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "70860820399-g2uq1jv4drl0krbb7d57o7doi5f845pn.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.catalogueBorne"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:70860820399:android:e339d1d531d0acf920e95a",
+        "android_client_info": {
+          "package_name": "com.example.catalogue_borne"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCimZqbUDw-md5KFW3PgUJaeY9-oAFZeRU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "70860820399-g2uq1jv4drl0krbb7d57o7doi5f845pn.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.catalogueBorne"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:70860820399:android:cd1234279cc19e7120e95a",
+        "android_client_info": {
+          "package_name": "com.pharmakode.kapsultech"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCimZqbUDw-md5KFW3PgUJaeY9-oAFZeRU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "70860820399-g2uq1jv4drl0krbb7d57o7doi5f845pn.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.catalogueBorne"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

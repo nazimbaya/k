@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Catalogue digital pour les pharmacies.">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Kapsul Tech">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png">
+
+  <title>Kapsul Tech</title>
+  <link rel="manifest" href="manifest.json">
+
+
+  <meta content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" name="viewport">
+
+  <style>
+    /* 👇 PROTECTION ABSOLUE CONTRE L'ÉCRAN BLANC */
+    html,
+    body {
+      background-color: #12177B;
+      /* Ta couleur bleu exact */
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: 'Montserrat', sans-serif;
+      /* Application de la police */
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="loading_screen">
+    <div class="content-wrapper">
+
+      <div class="logo-container">
+        <img src="logo.svg" alt="Kapsul" class="pulsing-logo">
+      </div>
+
+      <p id="loading-text">Démarrage de la borne...</p>
+
+    </div>
+  </div>
+
+  <style>
+    #loading_screen {
+      position: fixed;
+      width: 100%;
+      height: 100%;
+      top: 0;
+      left: 0;
+      background-color: #12177B;
+      /* Fond uni bleu */
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 9999;
+      transition: opacity 0.4s ease-out;
+      /* Transition rapide */
+    }
+
+    .content-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+    }
+
+    /* LOGO AGRANDI */
+    .logo-container img {
+      width: 240px;
+      /* Beaucoup plus grand qu'avant (160px) */
+      height: auto;
+      margin-bottom: 40px;
+    }
+
+    .pulsing-logo {
+      animation: pulse 2.5s infinite ease-in-out;
+    }
+
+    /* STYLE DU TEXTE AMÉLIORÉ */
+    #loading-text {
+      color: white;
+      font-family: 'Montserrat', sans-serif;
+      /* Force la police */
+      font-size: 18px;
+      /* Texte plus lisible */
+      font-weight: 500;
+      /* Medium weight */
+      letter-spacing: 0.5px;
+      opacity: 0.9;
+      margin: 0;
+      min-height: 24px;
+      text-align: center;
+      /* Petite animation quand le texte change */
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    @keyframes pulse {
+      0% {
+        transform: scale(1);
+        filter: brightness(1);
+      }
+
+      50% {
+        transform: scale(1.03);
+        filter: brightness(1.1);
+      }
+
+      /* Léger éclat */
+      100% {
+        transform: scale(1);
+        filter: brightness(1);
+      }
+    }
+  </style>
+
+  <script>
+    const textElement = document.getElementById('loading-text');
+    let dotInterval = null; // Pour stocker l'animation des points
+
+    // 👇 1. SCÉNARIO AVEC TEMPS VARIABLES (En millisecondes)
+    // C'est ici que tu règles le rythme "organique"
+    const timeline = [
+      { text: "Initialisation de votre espace santé...", duration: 1500 }, // Un peu long
+      { text: "Chargement du catalogue produits...", duration: 2000 },     // Long (c'est le gros morceau)
+      { text: "Vérification des disponibilités...", duration: 800 },       // Rapide
+      { text: "Mise à jour des promotions...", duration: 1000 },           // Moyen
+      { text: "Optimisation de l'affichage...", duration: 1200 },          // Moyen
+      { text: "Préparation de l'interface...", duration: 1000 },           // Moyen
+      // 👇 LE DERNIER MESSAGE (Durée 0 = il reste affiché et lance l'animation des points)
+      { text: "Veuillez patienter quelques secondes", duration: 0 }
+    ];
+
+    let currentStep = 0;
+
+    // Fonction pour passer au message suivant
+    function playSequence() {
+      // Sécurité si l'élément n'existe pas
+      if (!textElement) return;
+
+      // Si on a dépassé la liste, on arrête
+      if (currentStep >= timeline.length) return;
+
+      const step = timeline[currentStep];
+
+      // 1. On efface le texte actuel (Transition douce)
+      textElement.style.opacity = '0';
+      textElement.style.transform = 'translateY(5px)';
+
+      // 2. On attend que l'effacement soit fini (200ms défini dans le CSS)
+      setTimeout(() => {
+        // On change le texte
+        textElement.innerText = step.text;
+
+        // On réaffiche
+        textElement.style.opacity = '0.9';
+        textElement.style.transform = 'translateY(0)';
+
+        // LOGIQUE DE SUITE
+        if (step.duration > 0) {
+          // Si ce n'est pas la fin, on programme le prochain message avec sa durée spécifique
+          currentStep++;
+          setTimeout(playSequence, step.duration);
+        } else {
+          // C'est le DERNIER message -> On lance l'animation des points
+          startDotAnimation(step.text);
+        }
+      }, 200);
+    }
+
+    // 👇 2. ANIMATION DES POINTS (...)
+    function startDotAnimation(baseText) {
+      let dots = 0;
+      dotInterval = setInterval(() => {
+        dots = (dots + 1) % 4; // Cycle: 0, 1, 2, 3
+        let dotString = "";
+        if (dots === 1) dotString = ".";
+        if (dots === 2) dotString = "..";
+        if (dots === 3) dotString = "...";
+
+        // On met à jour sans animation d'opacité pour que ça ne clignote pas
+        textElement.innerText = baseText + dotString;
+      }, 500); // Vitesse des points (demi-seconde)
+    }
+
+    // Lancer la séquence au démarrage
+    playSequence();
+
+    // 👇 3. NETTOYAGE QUAND L'APP EST CHARGÉE
+    window.addEventListener('load', function (ev) {
+      // On laisse toujours un minimum de temps (ex: 3s) avant de tuer le splash screen
+      // pour que l'utilisateur n'ait pas un flash si l'app charge trop vite (cache)
+      setTimeout(function () {
+        var loading = document.getElementById('loading_screen');
+        if (loading) {
+          loading.style.opacity = '0'; // Disparition du fond bleu
+
+          // On arrête l'animation des points pour économiser la mémoire
+          if (dotInterval) clearInterval(dotInterval);
+
+          setTimeout(function () {
+            loading.remove();
+          }, 400);
+        }
+      }, 3500); // J'ai mis 3.5s pour laisser le temps au scénario de se dérouler un peu
+    });
+  </script>
+
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+
+</html>

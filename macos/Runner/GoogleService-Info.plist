@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>70860820399-g2uq1jv4drl0krbb7d57o7doi5f845pn.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.70860820399-g2uq1jv4drl0krbb7d57o7doi5f845pn</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>70860820399-o80fc9241csebbmf5eqlkp4u71onucrf.apps.googleusercontent.com</string>
+	<key>API_KEY</key>
+	<string>AIzaSyABRjUwDYnIuVaNtrClhKojXzQJk-mURvY</string>
+	<key>GCM_SENDER_ID</key>
+	<string>70860820399</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.example.catalogueBorne</string>
+	<key>PROJECT_ID</key>
+	<string>forum-fd15c</string>
+	<key>STORAGE_BUCKET</key>
+	<string>forum-fd15c.appspot.com</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:70860820399:ios:5e8efb145059bc0120e95a</string>
+	<key>DATABASE_URL</key>
+	<string>https://forum-fd15c-default-rtdb.europe-west1.firebasedatabase.app</string>
+</dict>
+</plist>
