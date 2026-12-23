@@ -1,0 +1,11 @@
+# Core runtime dependencies for kapsul_workflow (XpertPharm 5 <-> Firestore)
+pyodbc>=5.1.0,<6.0.0
+firebase-admin>=6.5.0,<7.0.0
+google-cloud-firestore>=2.16.0,<3.0.0
+google-api-core>=2.19.0,<3.0.0
+
+# Optional: Windows Credential Manager backend for SQL credentials (when not using DPAPI or env vars)
+# keyring>=25.0.0,<26.0.0
+
+# Build / Packaging (Windows build machine only)
+pyinstaller>=6.6.0,<7.0.0

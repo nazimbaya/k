@@ -1,12 +1,15 @@
+import 'package:catalogue_borne/services/activation_service.dart';
 import 'package:catalogue_borne/widget/custom_keyboard.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'home_screen.dart';
 
 class SetupScreen extends StatefulWidget {
-  const SetupScreen({super.key});
+  /// Callback recommandé permettant à BorneApp d'activer le gardien de licence et InactivityWrapper.
+  final void Function(String ownerId)? onActivated;
+
+  const SetupScreen({super.key, this.onActivated});
 
   @override
   State<SetupScreen> createState() => _SetupScreenState();
@@ -14,11 +17,11 @@ class SetupScreen extends StatefulWidget {
 
 class _SetupScreenState extends State<SetupScreen> {
   final TextEditingController _codeController = TextEditingController();
+  final ActivationService _activationService = ActivationService();
   bool _isLoading = false;
   String? _errorMessage;
-
-  // 👇 ETAT DU CLAVIER
   bool _showKeyboard = false;
+  IconData _errorIcon = Icons.error_outline;
 
   @override
   void dispose() {
@@ -27,19 +30,13 @@ class _SetupScreenState extends State<SetupScreen> {
   }
 
   String _formatCode(String text) {
-    // Supprimer tous les tirets et espaces pour traiter le brut
     text = text.replaceAll(RegExp(r'[-\s]'), '').toUpperCase();
-
-    // Limiter à 8 caractères
     if (text.length > 8) {
       text = text.substring(0, 8);
     }
-
-    // Ajouter le tiret après les 4 premiers caractères
     if (text.length > 4) {
       return '${text.substring(0, 4)}-${text.substring(4)}';
     }
-
     return text;
   }
 
@@ -47,7 +44,10 @@ class _SetupScreenState extends State<SetupScreen> {
     final code = _codeController.text.trim().toUpperCase();
 
     if (code.length != 9) {
-      setState(() => _errorMessage = "Le code doit contenir 8 caractères");
+      setState(() {
+        _errorMessage = "Le code doit contenir 8 caractères (ex: ABCD-EFGH)";
+        _errorIcon = Icons.edit_note_rounded;
+      });
       return;
     }
 
@@ -57,32 +57,77 @@ class _SetupScreenState extends State<SetupScreen> {
     });
 
     try {
-      final docSnapshot = await FirebaseFirestore.instance
-          .collection('activations')
-          .doc(code)
-          .get();
+      final result = await _activationService.activateKioskCode(code);
 
-      if (!docSnapshot.exists) throw "Code introuvable.";
-
-      final data = docSnapshot.data() as Map<String, dynamic>;
-      final linkedUserId = data['linkedUserId'];
-
-      if (linkedUserId == null) throw "Code non activé.";
-
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('pharmacist_id', linkedUserId);
-      await prefs.setString('activation_code', code);
-
-      if (mounted) {
+      if (!mounted) return;
+      if (widget.onActivated != null) {
+        widget.onActivated!(result.ownerId);
+      } else {
         Navigator.pushReplacement(
           context,
-          MaterialPageRoute(builder: (_) => HomeScreen(clientId: linkedUserId)),
+          MaterialPageRoute(builder: (_) => HomeScreen(clientId: result.ownerId)),
         );
       }
+    } on FirebaseException catch (e) {
+      if (e.code == 'unavailable' ||
+          e.message?.contains('offline') == true ||
+          e.message?.contains('network') == true) {
+        setState(() {
+          _errorMessage =
+              "Connexion Internet requise : impossible de vérifier la clé d'activation sans réseau.";
+          _errorIcon = Icons.wifi_off_rounded;
+        });
+      } else {
+        setState(() {
+          _errorMessage = "Erreur serveur Firebase : ${e.message}";
+          _errorIcon = Icons.cloud_off_rounded;
+        });
+      }
     } catch (e) {
-      setState(() => _errorMessage = e.toString());
+      switch (e.toString()) {
+        case 'TIMEOUT_INTERNET':
+          setState(() {
+            _errorMessage =
+                "Connexion Internet trop lente ou absente. Veuillez vérifier votre réseau puis réessayer.";
+            _errorIcon = Icons.wifi_off_rounded;
+          });
+          break;
+        case 'CODE_INVALID':
+          setState(() {
+            _errorMessage =
+                "Clé d'activation invalide : vérifiez la clé dans votre espace Kapsul Manager.";
+            _errorIcon = Icons.vpn_key_off_rounded;
+          });
+          break;
+        case 'CODE_NOT_ACTIVATED':
+          setState(() {
+            _errorMessage =
+                "Clé non configurée : ce code n'est pas encore associé à un compte pharmacien.";
+            _errorIcon = Icons.no_accounts_rounded;
+          });
+          break;
+        case 'LICENSE_FROZEN':
+          setState(() {
+            _errorMessage = "Licence suspendue : veuillez contacter le support Kapsul.";
+            _errorIcon = Icons.lock_outline_rounded;
+          });
+          break;
+        case 'LICENSE_EXPIRED':
+          setState(() {
+            _errorMessage = "Licence expirée : veuillez renouveler votre abonnement.";
+            _errorIcon = Icons.timer_off_outlined;
+          });
+          break;
+        default:
+          setState(() {
+            _errorMessage = "Erreur d'activation : $e";
+            _errorIcon = Icons.error_outline;
+          });
+      }
     } finally {
-      setState(() => _isLoading = false);
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
@@ -91,7 +136,6 @@ class _SetupScreenState extends State<SetupScreen> {
     final primaryColor = Theme.of(context).primaryColor;
 
     return Scaffold(
-      // Utilisation d'une Column pour pousser le clavier en bas
       body: Column(
         children: [
           Expanded(
@@ -103,9 +147,7 @@ class _SetupScreenState extends State<SetupScreen> {
                   end: Alignment.bottomRight,
                   colors: [
                     primaryColor,
-                    HSLColor.fromColor(
-                      primaryColor,
-                    ).withLightness(0.4).toColor(),
+                    HSLColor.fromColor(primaryColor).withLightness(0.4).toColor(),
                   ],
                 ),
               ),
@@ -113,10 +155,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 50,
-                      horizontal: 40,
-                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 50, horizontal: 40),
                     width: 550,
                     decoration: BoxDecoration(
                       color: Colors.white,
@@ -132,7 +171,6 @@ class _SetupScreenState extends State<SetupScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        // LOGO
                         Container(
                           width: 130,
                           height: 130,
@@ -155,7 +193,6 @@ class _SetupScreenState extends State<SetupScreen> {
                             ),
                           ),
                         ),
-
                         const SizedBox(height: 30),
                         const Text(
                           "Activation de la borne",
@@ -170,51 +207,33 @@ class _SetupScreenState extends State<SetupScreen> {
                         Text(
                           "Entrez le code unique fourni dans votre espace administrateur.",
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Colors.grey[600],
-                            fontSize: 16,
-                          ),
+                          style: TextStyle(color: Colors.grey[600], fontSize: 16),
                         ),
                         const SizedBox(height: 40),
-
-                        // CHAMP DE TEXTE
                         TextField(
                           controller: _codeController,
                           textAlign: TextAlign.center,
                           maxLength: 9,
-                          // 👇 MODIF 1 : Empêcher le clavier Windows
                           readOnly: true,
                           showCursor: true,
-                          onTap: () {
-                            setState(() => _showKeyboard = true);
-                          },
-                          // ----------------------------------------
+                          onTap: () => setState(() => _showKeyboard = true),
                           style: const TextStyle(
                             fontSize: 32,
                             letterSpacing: 8,
                             fontWeight: FontWeight.bold,
                             color: Colors.black87,
                           ),
-                          // On garde les formatters pour le cas où un clavier physique est branché
                           inputFormatters: [
-                            FilteringTextInputFormatter.allow(
-                              RegExp(r'[A-Za-z0-9-]'),
-                            ),
+                            FilteringTextInputFormatter.allow(RegExp(r'[A-Za-z0-9-]')),
                             CodeFormatter(),
                           ],
                           decoration: InputDecoration(
                             counterText: '',
                             hintText: "ABCD-EFGH",
-                            hintStyle: TextStyle(
-                              color: Colors.grey[300],
-                              letterSpacing: 6,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                            hintStyle: TextStyle(color: Colors.grey[300], letterSpacing: 6),
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                           ),
                         ),
-
                         if (_errorMessage != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 20),
@@ -227,11 +246,7 @@ class _SetupScreenState extends State<SetupScreen> {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
-                                    Icons.error_outline,
-                                    color: Colors.red,
-                                    size: 20,
-                                  ),
+                                  Icon(_errorIcon, color: Colors.red.shade700, size: 24),
                                   const SizedBox(width: 10),
                                   Flexible(
                                     child: Text(
@@ -247,10 +262,7 @@ class _SetupScreenState extends State<SetupScreen> {
                               ),
                             ),
                           ),
-
                         const SizedBox(height: 40),
-
-                        // BOUTON
                         SizedBox(
                           width: double.infinity,
                           child: OutlinedButton(
@@ -279,32 +291,18 @@ class _SetupScreenState extends State<SetupScreen> {
               ),
             ),
           ),
-
-          // 👇 MODIF 2 : LE CLAVIER EN BAS
           if (_showKeyboard)
             CustomKeyboard(
               controller: _codeController,
               primaryColor: primaryColor,
-              onClose: () {
-                setState(() => _showKeyboard = false);
-              },
+              onClose: () => setState(() => _showKeyboard = false),
               onChange: (text) {
-                // Ici, on force le formatage (le tiret) même via le clavier tactile
-                String formatted = _formatCode(text);
-
-                // On met à jour le controller avec le texte formaté
+                final formatted = _formatCode(text);
                 _codeController.value = TextEditingValue(
                   text: formatted,
                   selection: TextSelection.collapsed(offset: formatted.length),
                 );
-
                 setState(() => _errorMessage = null);
-
-                // Si le code est complet, on lance la vérif automatiquement
-                if (formatted.length == 9) {
-                  // Optionnel : fermer le clavier ?
-                  // setState(() => _showKeyboard = false);
-                }
               },
             ),
         ],

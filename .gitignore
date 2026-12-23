@@ -43,3 +43,25 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Python / PyInstaller / Kapsul Sync service
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+dist/
+*.exe
+*.spec.bak
+.pytest_cache/
+
+# Secrets, local configuration, runtime caches & logs (NEVER commit)
+*firebase-adminsdk*.json
+kapsul-firebase-adminsdk.json
+serviceAccountKey.json
+kapsul_config.json
+kapsul_sync_state.json
+kapsul_service.log*
+nssm_*.log*
+.env
+.env.*

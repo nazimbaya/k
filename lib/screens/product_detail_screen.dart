@@ -1,17 +1,17 @@
+import 'package:catalogue_borne/main.dart';
 import 'package:catalogue_borne/widget/zoom.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:qr_flutter/qr_flutter.dart';
-import '../models/product_model.dart';
 
-class ProductDetailScreen extends StatelessWidget {
+import '../models/product_model.dart';
+import '../services/catalog_service.dart';
+import '../services/panier_service.dart';
+import '../services/sound_service.dart';
+
+class ProductDetailScreen extends StatefulWidget {
   final Product product;
   final Color primaryColor;
-
-  final Color kInnovationPink = const Color(0xFFFE63EF);
-  final Color kErrorRed = const Color(0xFFD32F2F);
 
   const ProductDetailScreen({
     super.key,
@@ -20,27 +20,55 @@ class ProductDetailScreen extends StatelessWidget {
   });
 
   @override
+  State<ProductDetailScreen> createState() => _ProductDetailScreenState();
+}
+
+class _ProductDetailScreenState extends State<ProductDetailScreen> {
+  int _quantity = 1;
+
+  void _onQuantityChanged() => SoundService().playPop();
+
+void _addToCart(double finalPrice) {
+  CartService().addToCart(widget.product, _quantity); // Le pop est dedans
+
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        "Ajouté au panier ! (${_quantity}x)",
+        style: GoogleFonts.montserrat(fontSize: 20, fontWeight: FontWeight.bold),
+        textAlign: TextAlign.center,
+      ),
+      backgroundColor: Colors.green[600],
+      duration: const Duration(seconds: 2),
+      behavior: SnackBarBehavior.floating,
+      margin: const EdgeInsets.only(bottom: 120, left: 100, right: 100),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+  );
+
+  // Petit délai pour laisser le pop sortir avant de fermer l'écran
+  Future.delayed(const Duration(milliseconds: 200), () {
+    if (mounted) Navigator.pop(context);
+  });
+}
+  @override
   Widget build(BuildContext context) {
-    // 🖥️ 1. CONFIGURATION HAUTE DÉFINITION (4K)
-    // On récupère la densité de l'écran pour charger une image ultra-nette
     final double dpr = MediaQuery.of(context).devicePixelRatio;
-    // On force le cache à 1500px de haut (Qualité "Retina" pour 43 pouces)
     final int highQualityCache = (1500 * dpr).round();
 
-    // 🧮 CALCUL DES PRIX
-    double priceToPay = product.price;
+    double priceToPay = widget.product.price;
     double? oldPrice;
 
-    if (product.isPromo && product.promoRate > 0) {
-      oldPrice = product.price;
-      priceToPay = product.price * (1 - (product.promoRate / 100));
+    if (widget.product.isPromo && widget.product.promoRate > 0) {
+      oldPrice = widget.product.price;
+      priceToPay = widget.product.price * (1 - (widget.product.promoRate / 100));
     }
 
-    final String promoText = (product.promoRate > 0)
-        ? "- ${product.promoRate.toStringAsFixed(0)} %"
+    final String promoText = (widget.product.promoRate > 0)
+        ? "- ${widget.product.promoRate.toStringAsFixed(0)} %"
         : "PROMO";
 
-    bool isAvailable = product.isAvailable;
+    bool isAvailable = widget.product.isAvailable;
 
     return Scaffold(
       backgroundColor: Colors.white,
@@ -80,9 +108,7 @@ class ProductDetailScreen extends StatelessWidget {
       extendBodyBehindAppBar: true,
       body: Column(
         children: [
-          // --- ZONE 1 : IMAGE (AGRANDIE) ---
           Expanded(
-            // 👇 MODIF : On passe de 35 à 45 pour prendre 45% de l'écran
             flex: 45,
             child: Container(
               width: double.infinity,
@@ -91,7 +117,6 @@ class ProductDetailScreen extends StatelessWidget {
                 alignment: Alignment.center,
                 children: [
                   Padding(
-                    // On réduit un peu le padding du haut pour laisser la place au produit
                     padding: const EdgeInsets.fromLTRB(40, 80, 40, 20),
                     child: GestureDetector(
                       onTap: () {
@@ -99,27 +124,24 @@ class ProductDetailScreen extends StatelessWidget {
                           context,
                           MaterialPageRoute(
                             builder: (_) => ImageZoomViewer(
-                              imageUrl: product.imageUrl,
-                              heroTag: product.id,
+                              imageUrl: widget.product.imageUrl,
+                              heroTag: widget.product.id,
                             ),
                           ),
                         );
                       },
                       child: Hero(
-                        tag: product.id,
+                        tag: widget.product.id,
                         child: Opacity(
                           opacity: isAvailable ? 1.0 : 0.7,
                           child: CachedNetworkImage(
-                            imageUrl: product.imageUrl,
+                            imageUrl: widget.product.imageUrl,
                             fit: BoxFit.contain,
-
-                            // 👇 MODIF : QUALITÉ MAXIMALE POUR 43 POUCES
                             memCacheHeight: highQualityCache,
                             filterQuality: FilterQuality.high,
-
                             placeholder: (c, u) => Center(
                               child: CircularProgressIndicator(
-                                color: primaryColor,
+                                color: widget.primaryColor,
                               ),
                             ),
                             errorWidget: (c, u, e) => const Icon(
@@ -132,14 +154,12 @@ class ProductDetailScreen extends StatelessWidget {
                       ),
                     ),
                   ),
-
-                  // INDICATEUR ZOOM
                   if (isAvailable)
                     Positioned(
                       bottom: 20,
                       right: 30,
                       child: Container(
-                        padding: const EdgeInsets.all(10), // Un peu plus gros
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: Colors.black.withOpacity(0.05),
                           shape: BoxShape.circle,
@@ -151,15 +171,13 @@ class ProductDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-
-                  // BADGES
                   if (!isAvailable)
                     Positioned(
                       top: 130,
                       left: 0,
                       child: _buildOutOfStockBadge(),
                     )
-                  else if (product.isPromo)
+                  else if (widget.product.isPromo)
                     Positioned(
                       top: 130,
                       left: 0,
@@ -169,10 +187,7 @@ class ProductDetailScreen extends StatelessWidget {
               ),
             ),
           ),
-
-          // --- ZONE 2 : INFOS & ACTIONS ---
           Expanded(
-            // 👇 MODIF : On réduit cette partie (65 -> 55) pour compenser l'image
             flex: 55,
             child: Container(
               decoration: const BoxDecoration(
@@ -195,7 +210,7 @@ class ProductDetailScreen extends StatelessWidget {
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 40,
-                        vertical: 30, // Un peu moins de marge verticale
+                        vertical: 30,
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -203,9 +218,9 @@ class ProductDetailScreen extends StatelessWidget {
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              _buildCategoryChip(product.category),
+                              _buildCategoryChip(widget.product.category),
                               Text(
-                                "Réf: ${product.refCode}",
+                                "Réf: ${widget.product.refCode}",
                                 style: GoogleFonts.montserrat(
                                   color: Colors.black,
                                   fontSize: 18,
@@ -215,27 +230,22 @@ class ProductDetailScreen extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 20),
-
                           Text(
-                            product.name,
+                            widget.product.name,
                             style: GoogleFonts.montserrat(
-                              fontSize:
-                                  42, // Légèrement ajusté pour l'équilibre
+                              fontSize: 42,
                               fontWeight: FontWeight.w900,
                               color: Colors.black,
                               height: 1.1,
                             ),
                           ),
                           const SizedBox(height: 20),
-
                           _buildPriceSection(oldPrice, priceToPay),
-
                           const SizedBox(height: 30),
                           const Divider(thickness: 1.5),
                           const SizedBox(height: 20),
-
                           Text(
-                            "Description", // Correction orthographe (Description sans accent)
+                            "Description",
                             style: GoogleFonts.montserrat(
                               fontSize: 26,
                               fontWeight: FontWeight.w900,
@@ -244,9 +254,9 @@ class ProductDetailScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 10),
                           Text(
-                            product.description.isEmpty
+                            widget.product.description.isEmpty
                                 ? "Aucune description disponible."
-                                : product.description,
+                                : widget.product.description,
                             style: GoogleFonts.montserrat(
                               fontSize: 20,
                               color: Colors.black87,
@@ -254,18 +264,14 @@ class ProductDetailScreen extends StatelessWidget {
                               fontWeight: FontWeight.w500,
                             ),
                           ),
-
                           const SizedBox(height: 40),
-
                           _buildRelatedProductsSection(context),
-
                           const SizedBox(height: 20),
                         ],
                       ),
                     ),
                   ),
-
-                  _buildActionBar(context, priceToPay, isAvailable),
+                  _buildCartActionBar(context, priceToPay, isAvailable),
                 ],
               ),
             ),
@@ -274,8 +280,6 @@ class ProductDetailScreen extends StatelessWidget {
       ),
     );
   }
-
-  // --- WIDGETS (Tes widgets restent identiques, j'ai juste gardé le code propre) ---
 
   Widget _buildOutOfStockBadge() {
     return Container(
@@ -365,7 +369,7 @@ class ProductDetailScreen extends StatelessWidget {
               style: GoogleFonts.montserrat(
                 fontSize: 72,
                 fontWeight: FontWeight.w900,
-                color: oldPrice != null ? kInnovationPink : primaryColor,
+                color: oldPrice != null ? kInnovationPink : widget.primaryColor,
                 letterSpacing: -2,
               ),
             ),
@@ -375,7 +379,7 @@ class ProductDetailScreen extends StatelessWidget {
               style: GoogleFonts.montserrat(
                 fontSize: 32,
                 fontWeight: FontWeight.w900,
-                color: oldPrice != null ? kInnovationPink : primaryColor,
+                color: oldPrice != null ? kInnovationPink : widget.primaryColor,
               ),
             ),
           ],
@@ -403,7 +407,7 @@ class ProductDetailScreen extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(Icons.auto_awesome, color: primaryColor, size: 30),
+            Icon(Icons.auto_awesome, color: widget.primaryColor, size: 30),
             const SizedBox(width: 12),
             Text(
               "Vous aimerez aussi",
@@ -415,34 +419,26 @@ class ProductDetailScreen extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 25),
+        const SizedBox(height: 20),
         SizedBox(
-          height: 200,
-          child: StreamBuilder<QuerySnapshot>(
-            stream: FirebaseFirestore.instance
-                .collection('products')
-                .where('ownerId', isEqualTo: product.ownerId)
-                .where('category', isEqualTo: product.category)
-                .limit(6)
-                .snapshots(),
-            builder: (context, snapshot) {
-              if (!snapshot.hasData) return const SizedBox();
-              final docs = snapshot.data!.docs
-                  .where((d) => d.id != product.id)
-                  .toList();
-              if (docs.isEmpty) return const SizedBox();
+          height: 240,
+          child: AnimatedBuilder(
+            animation: CatalogService(),
+            builder: (context, _) {
+              final related = CatalogService().byCategory(
+                widget.product.category,
+                excludeIds: {widget.product.id},
+                limit: 8,
+              );
+              if (related.isEmpty) return const SizedBox();
 
               return ListView.separated(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 5),
-                itemCount: docs.length,
-                separatorBuilder: (c, i) => const SizedBox(width: 20),
+                itemCount: related.length,
+                separatorBuilder: (c, i) => const SizedBox(width: 16),
                 itemBuilder: (context, index) {
-                  final p = Product.fromMap(
-                    docs[index].data() as Map<String, dynamic>,
-                    docs[index].id,
-                  );
-                  return _buildShelfProductItem(context, p);
+                  return _buildShelfProductItem(context, related[index]);
                 },
               );
             },
@@ -454,16 +450,21 @@ class ProductDetailScreen extends StatelessWidget {
 
   Widget _buildShelfProductItem(BuildContext context, Product p) {
     bool isSuggestionAvailable = p.isAvailable;
+    double pPrice = p.price;
+    if (p.isPromo && p.promoRate > 0) {
+      pPrice = p.price * (1 - (p.promoRate / 100));
+    }
+
     return GestureDetector(
       onTap: () => Navigator.pushReplacement(
         context,
         MaterialPageRoute(
           builder: (_) =>
-              ProductDetailScreen(product: p, primaryColor: primaryColor),
+              ProductDetailScreen(product: p, primaryColor: widget.primaryColor),
         ),
       ),
       child: Container(
-        width: 150,
+        width: 170,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: isSuggestionAvailable ? Colors.white : Colors.grey[100],
@@ -478,7 +479,6 @@ class ProductDetailScreen extends StatelessWidget {
           ],
         ),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Expanded(
               child: Hero(
@@ -492,14 +492,14 @@ class ProductDetailScreen extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Text(
               p.name,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
               style: GoogleFonts.montserrat(
-                fontSize: 14,
+                fontSize: 13,
                 fontWeight: FontWeight.w800,
                 color: isSuggestionAvailable ? Colors.black87 : Colors.grey,
                 decoration: isSuggestionAvailable
@@ -507,6 +507,49 @@ class ProductDetailScreen extends StatelessWidget {
                     : TextDecoration.lineThrough,
                 height: 1.2,
               ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    "${pPrice.toStringAsFixed(0)} DA",
+                    style: GoogleFonts.montserrat(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w900,
+                      color: widget.primaryColor,
+                    ),
+                  ),
+                ),
+                if (isSuggestionAvailable)
+                  InkWell(
+                    onTap: () {
+                      CartService().addToCart(p, 1);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            "Ajouté au panier ! (+1 ${p.name})",
+                            style: GoogleFonts.montserrat(fontSize: 16, fontWeight: FontWeight.bold),
+                            textAlign: TextAlign.center,
+                          ),
+                          backgroundColor: Colors.green[600],
+                          duration: const Duration(seconds: 1),
+                          behavior: SnackBarBehavior.floating,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: widget.primaryColor,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.add, color: Colors.white, size: 18),
+                    ),
+                  ),
+              ],
             ),
           ],
         ),
@@ -518,13 +561,13 @@ class ProductDetailScreen extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       decoration: BoxDecoration(
-        color: primaryColor.withOpacity(0.12),
+        color: widget.primaryColor.withOpacity(0.12),
         borderRadius: BorderRadius.circular(24),
       ),
       child: Text(
         label,
         style: GoogleFonts.montserrat(
-          color: primaryColor,
+          color: widget.primaryColor,
           fontWeight: FontWeight.w900,
           fontSize: 14,
           letterSpacing: 1.2,
@@ -533,11 +576,30 @@ class ProductDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildActionBar(
-    BuildContext context,
-    double finalPrice,
-    bool isAvailable,
-  ) {
+  Widget _buildCartActionBar(BuildContext context, double finalPrice, bool isAvailable) {
+    if (!isAvailable) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(40, 20, 40, 50),
+        child: SizedBox(
+          width: double.infinity,
+          height: 90,
+          child: ElevatedButton.icon(
+            onPressed: null,
+            icon: const Icon(Icons.block, size: 36),
+            label: Text(
+              "ACTUELLEMENT INDISPONIBLE",
+              style: GoogleFonts.montserrat(fontSize: 20, fontWeight: FontWeight.w900),
+            ),
+            style: ElevatedButton.styleFrom(
+              disabledBackgroundColor: Colors.grey[300],
+              disabledForegroundColor: Colors.grey[600],
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.fromLTRB(40, 20, 40, 50),
       decoration: BoxDecoration(
@@ -550,127 +612,80 @@ class ProductDetailScreen extends StatelessWidget {
           ),
         ],
       ),
-      child: SizedBox(
-        width: double.infinity,
-        height: 90,
-        child: ElevatedButton.icon(
-          onPressed: isAvailable
-              ? () => _showQrCodeDialog(context, finalPrice)
-              : null,
-          icon: Icon(
-            isAvailable ? Icons.qr_code_scanner_rounded : Icons.block,
-            size: 36,
-          ),
-          label: Text(
-            isAvailable ? "COMMANDER AU COMPTOIR" : "ACTUELLEMENT INDISPONIBLE",
-            textAlign: TextAlign.center,
-            style: GoogleFonts.montserrat(
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.5,
-            ),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: primaryColor,
-            disabledBackgroundColor: Colors.grey[300],
-            disabledForegroundColor: Colors.grey[600],
-            foregroundColor: Colors.white,
-            elevation: isAvailable ? 8 : 0,
-            shape: RoundedRectangleBorder(
+      child: Row(
+        children: [
+          Container(
+            height: 90,
+            decoration: BoxDecoration(
+              color: Colors.grey[100],
               borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.grey[300]!, width: 2),
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  iconSize: 36,
+                  color: Colors.black54,
+                  icon: const Icon(Icons.remove),
+                  onPressed: () {
+                    if (_quantity > 1) {
+                      setState(() => _quantity--);
+                      _onQuantityChanged();
+                    }
+                  },
+                ),
+                SizedBox(
+                  width: 60,
+                  child: Text(
+                    "$_quantity",
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.montserrat(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  iconSize: 36,
+                  color: widget.primaryColor,
+                  icon: const Icon(Icons.add),
+                  onPressed: () {
+                    if (_quantity < widget.product.stockDisponible) {
+                      setState(() => _quantity++);
+                      _onQuantityChanged();
+                    }
+                  },
+                ),
+              ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-
-  void _showQrCodeDialog(BuildContext context, double finalPrice) {
-    final String dataToEncode = (product.refCode.isNotEmpty)
-        ? product.refCode
-        : product.id;
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
-        contentPadding: const EdgeInsets.all(30),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              "Scanner au comptoir",
-              textAlign: TextAlign.center,
-              style: GoogleFonts.montserrat(
-                fontSize: 26,
-                fontWeight: FontWeight.w900,
-                color: Colors.black,
-              ),
-            ),
-            const SizedBox(height: 30),
-            SizedBox(
-              height: 260,
-              width: 260,
-              child: QrImageView(
-                data: dataToEncode,
-                version: QrVersions.auto,
-                backgroundColor: Colors.white,
-                padding: const EdgeInsets.all(20),
-                eyeStyle: QrEyeStyle(
-                  eyeShape: QrEyeShape.square,
-                  color: primaryColor,
-                ),
-                dataModuleStyle: QrDataModuleStyle(
-                  dataModuleShape: QrDataModuleShape.circle,
-                  color: primaryColor,
-                ),
-                errorStateBuilder: (cxt, err) {
-                  return const Center(
-                    child: Text(
-                      "Erreur QR",
-                      style: TextStyle(color: Colors.red),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 30),
-            Text(
-              "${finalPrice.toStringAsFixed(0)} DA",
-              style: GoogleFonts.montserrat(
-                fontSize: 42,
-                fontWeight: FontWeight.w900,
-                color: product.isPromo ? kInnovationPink : primaryColor,
-              ),
-            ),
-            const SizedBox(height: 30),
-            SizedBox(
-              width: double.infinity,
-              height: 55,
-              child: ElevatedButton(
-                onPressed: () => Navigator.pop(ctx),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.grey[100],
-                  foregroundColor: Colors.black,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                child: Text(
-                  "Fermer",
+          const SizedBox(width: 20),
+          Expanded(
+            child: SizedBox(
+              height: 90,
+              child: ElevatedButton.icon(
+                onPressed: () => _addToCart(finalPrice),
+                icon: const Icon(Icons.shopping_cart_checkout_rounded, size: 36),
+                label: Text(
+                  "AJOUTER AU PANIER",
                   style: GoogleFonts.montserrat(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.5,
+                  ),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: widget.primaryColor,
+                  foregroundColor: Colors.white,
+                  elevation: 8,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
                   ),
                 ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

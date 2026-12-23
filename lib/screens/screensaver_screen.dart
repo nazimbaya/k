@@ -15,10 +15,18 @@ class ScreensaverScreen extends StatefulWidget {
 }
 
 class _ScreensaverScreenState extends State<ScreensaverScreen> {
-  final CarouselSliderController _carouselController =
-      CarouselSliderController();
-  List<QueryDocumentSnapshot> _slides = [];
+  final CarouselSliderController _carouselController = CarouselSliderController();
+  late final Stream<QuerySnapshot<Map<String, dynamic>>> _adsStream;
   int _currentIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _adsStream = FirebaseFirestore.instance
+        .collection('ads')
+        .where('isActive', isEqualTo: true)
+        .snapshots();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -27,45 +35,48 @@ class _ScreensaverScreenState extends State<ScreensaverScreen> {
       behavior: HitTestBehavior.opaque,
       child: Scaffold(
         backgroundColor: Colors.black,
-        body: StreamBuilder<QuerySnapshot>(
-          stream: FirebaseFirestore.instance
-              .collection('ads')
-              .where('isActive', isEqualTo: true)
-              .snapshots(),
+        body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _adsStream,
           builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return _buildDefaultScreensaver();
+            }
             if (!snapshot.hasData) {
               return const Center(
                 child: CircularProgressIndicator(color: Colors.white),
               );
             }
 
-            _slides = snapshot.data!.docs;
+            final slides = snapshot.data!.docs.where((doc) {
+              final url = (doc.data()['imageUrl'] ?? '').toString().trim();
+              return url.isNotEmpty;
+            }).toList();
 
-            if (_slides.isEmpty) return _buildDefaultScreensaver();
+            if (slides.isEmpty) return _buildDefaultScreensaver();
 
-            // C'EST ICI QUE TOUT SE JOUE : LE STACK
             return Stack(
               fit: StackFit.expand,
               children: [
-                // 1. COUCHE DU FOND : LE CARROUSEL (Vidéo / Image)
                 CarouselSlider.builder(
                   carouselController: _carouselController,
-                  itemCount: _slides.length,
+                  itemCount: slides.length,
                   options: CarouselOptions(
                     height: MediaQuery.of(context).size.height,
                     viewportFraction: 1.0,
-                    autoPlay: false, // On gère le changement manuellement
-                    enableInfiniteScroll: true,
+                    autoPlay: false,
+                    enableInfiniteScroll: slides.length > 1,
                     scrollPhysics: const NeverScrollableScrollPhysics(),
                     onPageChanged: (index, reason) {
-                      setState(() => _currentIndex = index);
+                      if (mounted) setState(() => _currentIndex = index);
                     },
                   ),
                   itemBuilder: (context, index, realIndex) {
-                    final data = _slides[index].data() as Map<String, dynamic>;
-                    final String url = data['imageUrl'];
-                    final String type = data['type'] ?? 'image';
-                    final int duration = data['duration'] ?? 10;
+                    final data = slides[index].data();
+                    final String url = (data['imageUrl'] ?? '').toString().trim();
+                    final String type = (data['type'] ?? 'image').toString();
+                    final int duration = (data['duration'] is num)
+                        ? (data['duration'] as num).toInt().clamp(3, 120)
+                        : 10;
 
                     return SmartSlide(
                       url: url,
@@ -73,7 +84,7 @@ class _ScreensaverScreenState extends State<ScreensaverScreen> {
                       duration: duration,
                       isActive: _currentIndex == index,
                       onFinished: () {
-                        // Passe à la slide suivante quand fini
+                        if (!mounted || slides.length <= 1) return;
                         _carouselController.nextPage(
                           duration: const Duration(milliseconds: 800),
                           curve: Curves.easeInOut,
@@ -82,13 +93,11 @@ class _ScreensaverScreenState extends State<ScreensaverScreen> {
                     );
                   },
                 ),
-
-                // 2. COUCHE DU MILIEU : Ombre noire en bas (pour lisibilité du texte)
                 Positioned(
                   bottom: 0,
                   left: 0,
                   right: 0,
-                  height: 200, // Hauteur du dégradé
+                  height: 200,
                   child: Container(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -102,10 +111,8 @@ class _ScreensaverScreenState extends State<ScreensaverScreen> {
                     ),
                   ),
                 ),
-
-                // 3. COUCHE DU HAUT : Le Texte Clignotant
                 const Positioned(
-                  bottom: 50, // Positionné à 50px du bas
+                  bottom: 50,
                   left: 0,
                   right: 0,
                   child: Center(child: BlinkingText()),
@@ -132,7 +139,6 @@ class _ScreensaverScreenState extends State<ScreensaverScreen> {
   }
 }
 
-// --- SMART SLIDE (Gère Image Timer & Vidéo Player) ---
 class SmartSlide extends StatefulWidget {
   final String url;
   final String type;
@@ -156,6 +162,7 @@ class SmartSlide extends StatefulWidget {
 class _SmartSlideState extends State<SmartSlide> {
   VideoPlayerController? _videoController;
   Timer? _imageTimer;
+  bool _finishedDispatched = false;
 
   @override
   void initState() {
@@ -168,8 +175,7 @@ class _SmartSlideState extends State<SmartSlide> {
     super.didUpdateWidget(oldWidget);
     if (widget.isActive && !oldWidget.isActive) {
       _startPlaying();
-    }
-    if (!widget.isActive && oldWidget.isActive) {
+    } else if (!widget.isActive && oldWidget.isActive) {
       _stopPlaying();
     }
   }
@@ -180,34 +186,53 @@ class _SmartSlideState extends State<SmartSlide> {
     super.dispose();
   }
 
-  void _startPlaying() async {
-    if (widget.type == 'video') {
-      _videoController = VideoPlayerController.networkUrl(
-        Uri.parse(widget.url),
-      );
-      await _videoController!.initialize();
-      await _videoController!.play();
-      // On s'assure que le son est coupé pour une borne (optionnel)
-      await _videoController!.setVolume(0.0);
-      setState(() {});
+  void _dispatchFinishedOnce() {
+    if (_finishedDispatched || !mounted) return;
+    _finishedDispatched = true;
+    widget.onFinished();
+  }
 
-      _videoController!.addListener(() {
-        if (_videoController!.value.position >=
-            _videoController!.value.duration) {
-          widget.onFinished();
+  Future<void> _startPlaying() async {
+    _stopPlaying();
+    _finishedDispatched = false;
+
+    if (widget.type == 'video') {
+      final controller = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+      _videoController = controller;
+      try {
+        await controller.initialize();
+        if (!mounted || _videoController != controller) {
+          await controller.dispose();
+          return;
         }
-      });
+        await controller.setVolume(0.0);
+        await controller.play();
+        if (!mounted) return;
+        setState(() {});
+
+        controller.addListener(() {
+          final val = controller.value;
+          if (val.isInitialized &&
+              val.duration > Duration.zero &&
+              val.position >= val.duration) {
+            _dispatchFinishedOnce();
+          }
+        });
+      } catch (e) {
+        debugPrint('[SCREENSAVER] Erreur lecture vidéo : $e');
+        _imageTimer = Timer(Duration(seconds: widget.duration), _dispatchFinishedOnce);
+      }
     } else {
-      _imageTimer = Timer(Duration(seconds: widget.duration), () {
-        if (mounted) widget.onFinished();
-      });
+      _imageTimer = Timer(Duration(seconds: widget.duration), _dispatchFinishedOnce);
     }
   }
 
   void _stopPlaying() {
     _imageTimer?.cancel();
-    _videoController?.dispose();
+    _imageTimer = null;
+    final old = _videoController;
     _videoController = null;
+    old?.dispose();
   }
 
   @override
@@ -222,34 +247,30 @@ class _SmartSlideState extends State<SmartSlide> {
             child: VideoPlayer(_videoController!),
           ),
         );
-      } else {
-        return const Center(
-          child: CircularProgressIndicator(color: Colors.white),
-        );
       }
-    } else {
-      return CachedNetworkImage(
-        imageUrl: widget.url,
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        errorWidget: (c, u, e) =>
-            const Icon(Icons.broken_image, color: Colors.grey),
+      return const Center(
+        child: CircularProgressIndicator(color: Colors.white),
       );
     }
+
+    return CachedNetworkImage(
+      imageUrl: widget.url,
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      errorWidget: (c, u, e) => const Icon(Icons.broken_image, color: Colors.grey),
+    );
   }
 }
 
-// --- BLINKING TEXT ---
 class BlinkingText extends StatefulWidget {
   const BlinkingText({super.key});
   @override
   State<BlinkingText> createState() => _BlinkingTextState();
 }
 
-class _BlinkingTextState extends State<BlinkingText>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
+class _BlinkingTextState extends State<BlinkingText> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
 
   @override
   void initState() {

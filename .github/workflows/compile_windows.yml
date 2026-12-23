@@ -1,40 +1,96 @@
-name: New Build Windows App
+name: Build Windows Borne + Kapsul Workflow Installer
 
 on:
-  # Se déclenche quand on push sur la branche main ou master
   push:
-    branches: [ "main", "master" ]
-  # Permet de lancer le build manuellement depuis l'interface GitHub
+    branches: ["main", "master"]
   workflow_dispatch:
 
 jobs:
-  build:
+  build-windows:
     runs-on: windows-latest
 
     steps:
-      # 1. Récupérer le code
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      # 2. Installer Flutter sur le serveur Windows
-      - uses: subosito/flutter-action@v2
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
         with:
-          channel: 'stable'
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
 
-      # 3. Activer le support Windows
-      - name: Enable Windows Support
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Python connector unit & E2E tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build kapsul_workflow (--onedir via PyInstaller)
+        run: |
+          pyinstaller --clean --noconfirm kapsul_workflow.spec
+          .\dist\kapsul_workflow\kapsul_workflow.exe --version
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+
+      - name: Enable Windows desktop support
         run: flutter config --enable-windows-desktop
 
-      # 4. Télécharger les dépendances
-      - name: Get dependencies
+      - name: Get Flutter dependencies
         run: flutter pub get
 
-      # 5. Lancer la compilation (Release)
-      - name: Build Windows Release
+      - name: Run Flutter unit tests
+        run: flutter test
+
+      - name: Build Flutter Windows Release
         run: flutter build windows --release
 
-      # 6. Compresser et envoyer le résultat pour que vous puissiez le télécharger
-      - name: Upload Release Build
+      - name: Ensure VC_redist.x64.exe and Inno Setup are available
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "VC_redist.x64.exe")) {
+            Write-Host "Downloading VC_redist.x64.exe from Microsoft..."
+            Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" -OutFile "VC_redist.x64.exe"
+          }
+          if (-not (Get-Command ISCC -ErrorAction SilentlyContinue) -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = (Get-Command ISCC -ErrorAction SilentlyContinue)?.Source
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc) {
+            throw "ISCC.exe introuvable."
+          }
+          & $iscc setup_script.iss
+
+      - name: Upload Windows Installer (.exe)
+        uses: actions/upload-artifact@v4
+        with:
+          name: kapsul-borne-installer-windows
+          path: dist/Installation_Kapsul_Borne.exe
+          if-no-files-found: error
+
+      - name: Upload kapsul_workflow (--onedir + scripts NSSM)
+        uses: actions/upload-artifact@v4
+        with:
+          name: kapsul-workflow-windows-onedir
+          path: |
+            dist/kapsul_workflow/
+            kapsul_config.example.json
+            scripts/nssm/
+          if-no-files-found: error
+
+      - name: Upload raw Flutter Windows Release
         uses: actions/upload-artifact@v4
         with:
           name: windows-app-release
           path: build/windows/x64/runner/Release/
+          if-no-files-found: error

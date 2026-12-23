@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:catalogue_borne/services/panier_service.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../screens/screensaver_screen.dart';
@@ -14,17 +15,17 @@ class InactivityWrapper extends StatefulWidget {
 
 class _InactivityWrapperState extends State<InactivityWrapper> {
   Timer? _timer;
-  StreamSubscription? _configSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _configSubscription;
 
-  // Par défaut : Activé et 60 secondes (sécurité si pas d'internet)
   int _timeoutSeconds = 60;
   bool _isEnabled = true;
+  bool _isScreensaverVisible = false;
 
   @override
   void initState() {
     super.initState();
     _listenToConfig();
-    _startTimer(); // Lance le premier timer
+    _startTimer();
   }
 
   @override
@@ -34,7 +35,6 @@ class _InactivityWrapperState extends State<InactivityWrapper> {
     super.dispose();
   }
 
-  // --- Écoute temps réel ---
   void _listenToConfig() {
     _configSubscription = FirebaseFirestore.instance
         .collection('config')
@@ -42,97 +42,77 @@ class _InactivityWrapperState extends State<InactivityWrapper> {
         .snapshots()
         .listen(
           (snapshot) {
-            if (snapshot.exists && snapshot.data() != null) {
-              final data = snapshot.data()!;
+            if (!snapshot.exists || snapshot.data() == null) return;
+            final data = snapshot.data()!;
+            bool configChanged = false;
 
-              bool configChanged = false;
-
-              // 1. Mise à jour du Temps
-              if (data.containsKey('inactivityTimeout')) {
-                final newTimeout = data['inactivityTimeout'];
-                if (_timeoutSeconds != newTimeout) {
-                  _timeoutSeconds = newTimeout;
-                  configChanged = true;
-                }
+            final rawTimeout = data['inactivityTimeout'];
+            if (rawTimeout is num) {
+              final newTimeout = rawTimeout.toInt().clamp(10, 3600);
+              if (_timeoutSeconds != newTimeout) {
+                _timeoutSeconds = newTimeout;
+                configChanged = true;
               }
+            }
 
-              // 2. Mise à jour de l'activation (Toggle)
-              if (data.containsKey('isScreensaverEnabled')) {
-                final newStatus = data['isScreensaverEnabled'];
-                if (_isEnabled != newStatus) {
-                  _isEnabled = newStatus;
-                  configChanged = true;
-                }
-              }
+            final rawEnabled = data['isScreensaverEnabled'];
+            if (rawEnabled is bool && _isEnabled != rawEnabled) {
+              _isEnabled = rawEnabled;
+              configChanged = true;
+            }
 
-              // 3. ACTION IMMÉDIATE
-              if (configChanged) {
-                if (mounted) setState(() {});
-
-                if (!_isEnabled) {
-                  // SI DÉSACTIVÉ : On tue le timer tout de suite !
-                  _timer?.cancel();
-                  print("🛑 Mode veille DÉSACTIVÉ en temps réel");
-                } else {
-                  // SI ACTIVÉ ou CHANGEMENT DE TEMPS : On redémarre le compte à rebours
-                  _resetTimer();
-                  print("✅ Mode veille ACTIVÉ pour $_timeoutSeconds sec");
-                }
+            if (configChanged) {
+              if (!_isEnabled) {
+                _timer?.cancel();
+              } else if (!_isScreensaverVisible) {
+                _resetTimer();
               }
             }
           },
-          onError: (error) {
-            print("❌ ERREUR PERMISSION CONFIG : $error");
-            // En cas d'erreur (ex: pas internet, pas de droit),
-            // on peut choisir de désactiver la veille par sécurité :
-            // setState(() => _isEnabled = false);
+          onError: (Object error) {
+            debugPrint('[INACTIVITY] Erreur lecture config veille : $error');
           },
         );
   }
 
   void _startTimer() {
-    // Toujours nettoyer l'ancien timer avant d'en créer un nouveau
     _timer?.cancel();
-
-    // 🛑 SÉCURITÉ ABSOLUE : Si désactivé, on ne lance RIEN.
-    if (!_isEnabled) return;
-
+    if (!_isEnabled || _isScreensaverVisible) return;
     _timer = Timer(Duration(seconds: _timeoutSeconds), _navigateToScreensaver);
   }
 
   void _resetTimer() {
-    // On ne relance le timer que si la fonctionnalité est activée
-    if (_isEnabled) {
+    if (_isEnabled && !_isScreensaverVisible) {
       _startTimer();
     } else {
-      _timer
-          ?.cancel(); // Si on touche l'écran mais que c'est désactivé, on s'assure que rien ne tourne
+      _timer?.cancel();
     }
   }
 
   Future<void> _navigateToScreensaver() async {
     _timer?.cancel();
+    if (!mounted || !_isEnabled || _isScreensaverVisible) return;
 
-    // 🛑 DERNIÈRE BARRIÈRE DE SÉCURITÉ
-    // Si entre temps l'option a été désactivée, on n'affiche pas l'écran
-    if (!mounted || !_isEnabled) return;
+    _isScreensaverVisible = true;
 
-    print("💤 Lancement de l'écran de veille...");
+    // 1. Vide le panier ET réinitialise toute la pile d'écrans (panier, fiche produit, ticket patient précédent)
+    CartService().clearCart();
+    final navigator = Navigator.of(context);
+    navigator.popUntil((route) => route.isFirst);
 
-    await Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ScreensaverScreen(
-          onWakeUp: () {
-            Navigator.pop(context);
-          },
+    try {
+      await navigator.push(
+        MaterialPageRoute(
+          builder: (screenCtx) => ScreensaverScreen(
+            onWakeUp: () => Navigator.of(screenCtx).pop(),
+          ),
         ),
-      ),
-    );
-
-    // Au retour (quand l'utilisateur touche l'écran), on relance le timer
-    if (mounted) {
-      _resetTimer();
+      );
+    } finally {
+      _isScreensaverVisible = false;
+      if (mounted) {
+        _resetTimer();
+      }
     }
   }
 
@@ -140,7 +120,6 @@ class _InactivityWrapperState extends State<InactivityWrapper> {
   Widget build(BuildContext context) {
     return Listener(
       behavior: HitTestBehavior.translucent,
-      // À chaque interaction, on reset le timer
       onPointerDown: (_) => _resetTimer(),
       onPointerMove: (_) => _resetTimer(),
       onPointerUp: (_) => _resetTimer(),

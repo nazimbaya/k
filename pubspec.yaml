@@ -35,8 +35,11 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
   firebase_core: ^4.3.0
+  firebase_auth: ^6.1.3
   cloud_firestore: ^6.1.1
   firebase_storage: ^13.0.5
+  http: ^1.6.0
+  crypto: ^3.0.6
   cached_network_image: ^3.4.1
   provider: ^6.1.5+1
   uuid: ^4.5.2
@@ -49,9 +52,7 @@ dependencies:
   wakelock_plus: ^1.4.0
   firebase_app_check: ^0.4.1+3
   window_manager: ^0.5.1
-
-
-
+  audioplayers: ^6.0.0
 
 dev_dependencies:
   flutter_test:
@@ -78,7 +79,6 @@ flutter_launcher_icons:
     generate: true
     icon_size: 48 # Taille standard, mais le package va générer toutes les tailles (.ico)
 
-
 flutter_native_splash:
   color: "#12177B"
   image: assets/splash.png
@@ -92,16 +92,13 @@ flutter_native_splash:
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
-# The following section is specific to Flutter packages.
 flutter:
-
-  # The following line ensures that the Material Icons font is
-  # included with your application, so that you can use the icons in
-  # the material Icons class.
   uses-material-design: true
 
   # To add assets to your application, add an assets section, like this:
   assets:
+    - assets/sounds/pop.mp3
+    - assets/sounds/success.mp3
     - assets/splash.png
     - assets/icone.png
     - assets/logo.svg

@@ -149,18 +149,20 @@ class CustomKeyboard extends StatelessWidget {
     bool isSpace,
     double fontSize,
   ) {
-    if (isBack)
+    if (isBack) {
       return Icon(
         Icons.backspace_rounded,
         color: Colors.red[400],
         size: fontSize * 1.2,
       );
-    if (isSpace)
+    }
+    if (isSpace) {
       return Icon(
         Icons.space_bar_rounded,
         color: Colors.grey[600],
         size: fontSize * 1.2,
       );
+    }
 
     return Text(
       key,
