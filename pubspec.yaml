@@ -73,19 +73,19 @@ flutter_launcher_icons:
   ios: true
   image_path: "assets/icone.png"
   # Pour Android (Icônes adaptatives)
-  adaptive_icon_background: "#3D7A6E" # Vert sauge Apotech Kiosk
+  adaptive_icon_background: "#12177B" # Bleu Nuit Apotech
   adaptive_icon_foreground: "assets/icone.png"
   windows:
     generate: true
     icon_size: 48
 
 flutter_native_splash:
-  color: "#F16443"
+  color: "#12177B"
   image: assets/splash.png
   fullscreen: true
 
   android_12:
-    color: "#F16443"
+    color: "#12177B"
     image: assets/splash.png
     # Supprime icon_background_color s'il y en a un, pour éviter les doubles ronds
 

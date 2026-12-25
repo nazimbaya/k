@@ -133,7 +133,7 @@ class _SetupScreenState extends State<SetupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final primaryColor = Theme.of(context).primaryColor;
+    const Color primaryColor = Color(0xFF12177B);
 
     return Scaffold(
       body: Column(
@@ -174,21 +174,18 @@ class _SetupScreenState extends State<SetupScreen> {
                         Container(
                           width: 130,
                           height: 130,
-                          decoration: BoxDecoration(
-                            color: primaryColor,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF12177B),
                             shape: BoxShape.circle,
                           ),
                           child: ClipOval(
-                            child: Padding(
-                              padding: const EdgeInsets.all(14.0),
-                              child: Image.asset(
-                                'assets/icone.png',
-                                fit: BoxFit.contain,
-                                errorBuilder: (c, e, s) => const Icon(
-                                  Icons.local_pharmacy,
-                                  color: Colors.white,
-                                  size: 50,
-                                ),
+                            child: Image.asset(
+                              'assets/icone.png',
+                              fit: BoxFit.cover,
+                              errorBuilder: (c, e, s) => const Icon(
+                                Icons.local_pharmacy,
+                                color: Colors.white,
+                                size: 50,
                               ),
                             ),
                           ),
