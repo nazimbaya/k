@@ -24,9 +24,15 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Run Python connector unit & E2E tests
+        env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: "utf-8"
         run: python -m unittest discover -s tests -v
 
       - name: Build apotech_sync (--onedir via PyInstaller)
+        env:
+          PYTHONUTF8: "1"
+          PYTHONIOENCODING: "utf-8"
         run: |
           pyinstaller --clean --noconfirm apotech_sync.spec
           .\dist\apotech_sync\apotech_sync.exe --version

@@ -91,19 +91,29 @@ class TestOdbcAndSecurity(unittest.TestCase):
     def test_logging_filter_redacts_passwords_in_log_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             log_file = Path(tmp) / "logs" / "kapsul_service.log"
-            logger = configure_logging(log_file=log_file, level="INFO", enable_console=False)
-            logger.error("Echec ODBC: DRIVER={SQL Server};UID=user;PWD={TopSecret!123};")
-            for h in logging.getLogger().handlers:
-                h.flush()
-            content = log_file.read_text(encoding="utf-8")
-            self.assertNotIn("TopSecret!123", content)
-            self.assertIn("***REDACTED***", content)
+            root_logger = logging.getLogger()
+            try:
+                logger = configure_logging(log_file=log_file, level="INFO", enable_console=False)
+                logger.error("Echec ODBC: DRIVER={SQL Server};UID=user;PWD={TopSecret!123};")
+                for h in list(root_logger.handlers):
+                    h.flush()
+                content = log_file.read_text(encoding="utf-8")
+                self.assertNotIn("TopSecret!123", content)
+                self.assertIn("***REDACTED***", content)
 
-            # Vérifie aussi SecretRedactingFilter directement avec args
-            flt = SecretRedactingFilter()
-            rec = logging.LogRecord("t", logging.INFO, "", 0, "Conn=%s", ("PWD=MySecret99;",), None)
-            flt.filter(rec)
-            self.assertNotIn("MySecret99", str(rec.args))
+                # Vérifie aussi SecretRedactingFilter directement avec args
+                flt = SecretRedactingFilter()
+                rec = logging.LogRecord("t", logging.INFO, "", 0, "Conn=%s", ("PWD=MySecret99;",), None)
+                flt.filter(rec)
+                self.assertNotIn("MySecret99", str(rec.args))
+            finally:
+                # Fermeture explicite des file handlers obligatoire sous Windows (évite WinError 32)
+                for h in list(root_logger.handlers):
+                    try:
+                        h.flush()
+                        h.close()
+                    finally:
+                        root_logger.removeHandler(h)
 
     def test_sanitize_error_for_firestore_hides_sql_details(self) -> None:
         sql_exc = RuntimeError(r"('28000', '[28000] Login failed for SERV-XPERT\SQLXPERT2014 (18456)')")
