@@ -10,6 +10,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from kapsul_sync.catalogue_sync import build_catalogue_payload
 from kapsul_sync.config import AppConfig, ConfigError, load_config
 from kapsul_sync.pos_adapters import PosAdapter, XpertPharm5Adapter, create_pos_adapter, list_pos_adapters
 from kapsul_sync.scoped_firestore import (
@@ -20,6 +21,7 @@ from kapsul_sync.scoped_firestore import (
     decode_firestore_value,
     encode_firestore_value,
 )
+from kapsul_sync.sql_client import CatalogueRow
 from kapsul_sync.updater import check_for_update, compare_semver, download_and_verify_update
 
 
@@ -244,6 +246,24 @@ class TestUpdaterSha256(unittest.TestCase):
             with patch("urllib.request.urlopen", return_value=FakeResp(payload)):
                 out = download_and_verify_update("https://releases.apotech.dz/u.zip", good_hash, dest)
             self.assertEqual(out.read_bytes(), payload)
+
+    def test_catalogue_payload_preserves_manual_media_when_overridden(self) -> None:
+        row = CatalogueRow(
+            code_produit="P10",
+            designation="Crème Visage",
+            code_barre="3401500001",
+            category="Parapharmacie",
+        )
+        master = {"3401500001": {"imageUrl": "https://master/img.webp", "texte": "Desc maitre"}}
+
+        normal = build_catalogue_payload(row, "pharmA", "forum-fd15c.appspot.com", master, preserve_manual_media=False)
+        self.assertEqual(normal["imageUrl"], "https://master/img.webp")
+        self.assertEqual(normal["description"], "Desc maitre")
+
+        protected = build_catalogue_payload(row, "pharmA", "forum-fd15c.appspot.com", master, preserve_manual_media=True)
+        self.assertEqual(protected["linked_master_id"], "3401500001")
+        self.assertNotIn("imageUrl", protected)
+        self.assertNotIn("description", protected)
 
 
 if __name__ == "__main__":
