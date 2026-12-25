@@ -11,6 +11,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping, Optional, Sequence
 
+from .scoped_firestore import (
+    SERVER_TIMESTAMP_SENTINEL,
+    ConnectorTokenManager,
+    ScopedFirestoreClient,
+    ScopedFirestoreError,
+)
+
 LOGGER = logging.getLogger("kapsul.firestore")
 
 FIRESTORE_MAX_BATCH_OPS = 450  # Marge de sécurité sous la limite stricte de 500 opérations
@@ -52,19 +59,24 @@ def build_field_filter(field_path: str, op_string: str, value: Any) -> Any:
     return FieldFilter(field_path, op_string, value)
 
 
-def get_server_timestamp() -> Any:
-    from firebase_admin import firestore  # type: ignore[import-not-found]
+def get_server_timestamp(db: Any = None) -> Any:
+    if isinstance(db, ScopedFirestoreClient):
+        return SERVER_TIMESTAMP_SENTINEL
+    try:
+        from firebase_admin import firestore  # type: ignore[import-not-found]
 
-    return firestore.SERVER_TIMESTAMP
+        return firestore.SERVER_TIMESTAMP
+    except Exception:
+        return SERVER_TIMESTAMP_SENTINEL
 
 
 def init_firestore_client(key_path: Path) -> Any:
-    """Initialise Firebase Admin SDK à partir d'une clé externe au binaire."""
+    """Initialise Firebase Admin SDK à partir d'une clé externe au binaire (mode legacy)."""
     if not key_path.exists():
         raise FileNotFoundError(
             f"Clé de service Firebase introuvable : {key_path}. "
-            "Placez kapsul-firebase-adminsdk.json dans le dossier de données "
-            "ou définissez FIREBASE_KEY_PATH / GOOGLE_APPLICATION_CREDENTIALS."
+            "Recommandé : utilisez un secret connecteur cloisonné (FIREBASE_AUTH_MODE='scoped_token' "
+            "via --set-connector-secret) ou placez apotech-firebase-adminsdk.json dans data_dir."
         )
 
     import firebase_admin  # type: ignore[import-not-found]
@@ -76,8 +88,63 @@ def init_firestore_client(key_path: Path) -> Any:
     return firestore.client()
 
 
+def init_firestore_client_from_config(config: Any) -> Any:
+    """Initialise le client Firestore le plus sûr selon la configuration.
+
+    - ``scoped_token`` (ou ``auto`` avec secret connecteur configuré) : zéro clé Admin SDK sur le PC !
+      Authentification cloisonnée par officine via ``exchangeConnectorToken`` + ``firestore.rules``.
+    - ``admin_sdk`` : rétrocompatibilité pour les officines existantes non encore migrées.
+    """
+    mode = config.effective_firebase_auth_mode()
+    if mode == "scoped_token":
+        secret = config.resolve_connector_secret()
+        if not secret:
+            raise RuntimeError(
+                "FIREBASE_AUTH_MODE='scoped_token' mais aucun secret connecteur configuré. "
+                f"Définissez {config.connector_secret_env} ou lancez 'apotech_sync.exe --set-connector-secret'."
+            )
+        token_mgr = ConnectorTokenManager(
+            owner_id=config.pharmacie_uid,
+            connector_secret=secret,
+            functions_base_url=config.functions_base_url,
+            web_api_key=config.firebase_web_api_key,
+        )
+        LOGGER.info(
+            "[FIREBASE] Mode cloisonné actif (scoped_token, ownerId=%s, aucune clé Admin SDK locale).",
+            config.pharmacie_uid,
+        )
+        return ScopedFirestoreClient(project_id=config.firebase_project_id, token_manager=token_mgr)
+
+    LOGGER.warning(
+        "[FIREBASE] Mode legacy admin_sdk actif (%s). Migrez vers --set-connector-secret "
+        "pour supprimer la clé Admin SDK globale des postes officines.",
+        config.firebase_key_path,
+    )
+    return init_firestore_client(config.firebase_key_path)
+
+
+def maybe_publish_catalog_snapshot(db: Any, config: Any) -> bool:
+    """Déclenche la régénération du snapshot CDN Storage si le client est en mode cloisonné."""
+    if not getattr(config, "publish_catalog_snapshot", True):
+        return False
+    token_mgr = getattr(db, "token_manager", None)
+    if token_mgr is None or not hasattr(token_mgr, "trigger_catalog_snapshot"):
+        return False
+    res = token_mgr.trigger_catalog_snapshot()
+    if res and res.get("success"):
+        LOGGER.info(
+            "[SNAPSHOT] Snapshot CDN publié (%s produits, %s octets gzip).",
+            res.get("count", "?"),
+            res.get("gzipBytes", "?"),
+        )
+        return True
+    return False
+
+
 def is_transient_firestore_error(exc: Exception) -> bool:
     """Détermine si une erreur Firestore/gRPC est transitoire et mérite un retry."""
+    if isinstance(exc, ScopedFirestoreError) and exc.status_code in (408, 429, 500, 502, 503, 504):
+        return True
     transient_names = {
         "ServiceUnavailable",
         "DeadlineExceeded",

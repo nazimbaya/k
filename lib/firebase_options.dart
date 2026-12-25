@@ -53,7 +53,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyCimZqbUDw-md5KFW3PgUJaeY9-oAFZeRU',
-    appId: '1:70860820399:android:cd1234279cc19e7120e95a',
+    appId: '1:70860820399:android:c4c1d0175112bb9f20e95a',
     messagingSenderId: '70860820399',
     projectId: 'forum-fd15c',
     databaseURL: 'https://forum-fd15c-default-rtdb.europe-west1.firebasedatabase.app',

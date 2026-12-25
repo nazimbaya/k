@@ -127,6 +127,8 @@ class _CartScreenState extends State<CartScreen> {
         return;
       }
 
+      final double orderTotal = CartService().totalAmount;
+      final int orderItemsCount = CartService().itemCount;
       CartService().clearCart();
 
       if (mounted) {
@@ -136,6 +138,8 @@ class _CartScreenState extends State<CartScreen> {
             builder: (_) => OrderSuccessScreen(
               ticketNumber: ticketNumber,
               primaryColor: widget.primaryColor,
+              totalAmount: orderTotal,
+              itemCount: orderItemsCount,
             ),
           ),
         );
@@ -516,11 +520,10 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  // SUGGESTIONS GRAND FORMAT (RÉDUIT À 4 ARTICLES MAX, TAILLE AUGMENTÉE)
+  // SUGGESTIONS ROUTINES & CROSS-SELLING (4 ARTICLES MAX)
   Widget _buildCartCrossSellingSection() {
     if (CartService().items.isEmpty) return const SizedBox();
-    final firstCategory = CartService().items.first.product.category;
-    final cartProductIds = CartService().items.map((i) => i.product.id).toSet();
+    final cartProducts = CartService().items.map((i) => i.product).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -538,7 +541,7 @@ class _CartScreenState extends State<CartScreen> {
             ),
             const SizedBox(width: 14),
             Text(
-              "Avez-vous pensé à ajouter ?",
+              "Complétez votre routine",
               style: GoogleFonts.montserrat(
                 fontSize: 24,
                 fontWeight: FontWeight.w900,
@@ -553,11 +556,9 @@ class _CartScreenState extends State<CartScreen> {
           child: AnimatedBuilder(
             animation: CatalogService(),
             builder: (context, _) {
-              final suggestions = CatalogService().byCategory(
-                firstCategory,
-                excludeIds: cartProductIds,
+              final suggestions = CatalogService().cartRoutineSuggestions(
+                cartProducts,
                 limit: 4,
-                onlyAvailable: true,
               );
 
               if (suggestions.isEmpty) return const SizedBox();

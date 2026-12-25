@@ -1,17 +1,17 @@
 <#
 .SYNOPSIS
-    Met a jour les binaires kapsul_workflow (--onedir) sans perte de configuration ni logs,
+    Met a jour les binaires apotech_sync (--onedir) sans perte de configuration ni logs,
     avec sauvegarde automatique, verification --check et rollback en cas d'echec.
 .EXAMPLE
-    .\update_service.ps1 -SourceDir "E:\Kit_Kapsul_v2\kapsul_workflow"
+    .\update_service.ps1 -SourceDir "E:\Kit_Apotech\apotech_sync"
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [string]$SourceDir,
-    [string]$ServiceName = "KapsulSync",
-    [string]$TargetDir = "C:\Program Files\Kapsul Borne\kapsul_workflow",
-    [string]$DataDir = "C:\ProgramData\KapsulSync",
+    [string]$ServiceName = "ApotechSyncService",
+    [string]$TargetDir = "C:\Apotech\apotech_sync",
+    [string]$DataDir = "C:\Apotech\data",
     [string]$NssmPath = "nssm.exe",
     [switch]$Force
 )
@@ -24,9 +24,9 @@ if (-not $currentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Adm
 }
 
 $resolvedSource = (Resolve-Path $SourceDir).Path
-$sourceExe = Join-Path $resolvedSource "kapsul_workflow.exe"
+$sourceExe = Join-Path $resolvedSource "apotech_sync.exe"
 if (-not (Test-Path $sourceExe)) {
-    throw "kapsul_workflow.exe introuvable dans '$resolvedSource'."
+    throw "apotech_sync.exe introuvable dans '$resolvedSource'."
 }
 
 $nssmCmd = Get-Command $NssmPath -ErrorAction SilentlyContinue
@@ -45,7 +45,7 @@ if ($svc -and $svc.Status -ne "Stopped") {
     Start-Sleep -Seconds 3
 }
 
-# 2. Sauvegarde de l'ancienne version des binaires (ProgramData jamais touche !)
+# 2. Sauvegarde de l'ancienne version des binaires (DataDir jamais touche !)
 if (Test-Path $TargetDir) {
     Write-Host "[2/5] Sauvegarde des binaires actuels vers '$backupDir'..." -ForegroundColor Cyan
     Move-Item -Path $TargetDir -Destination $backupDir
@@ -58,7 +58,7 @@ try {
     Copy-Item -Path (Join-Path $resolvedSource "*") -Destination $TargetDir -Recurse -Force
 
     # 4. Controle prealable lecture seule (--check)
-    $newExe = Join-Path $TargetDir "kapsul_workflow.exe"
+    $newExe = Join-Path $TargetDir "apotech_sync.exe"
     Write-Host "[4/5] Verification pre-demarrage (--check --data-dir `"$DataDir`")..." -ForegroundColor Cyan
     & $newExe --check --data-dir $DataDir
     if ($LASTEXITCODE -ne 0 -and -not $Force) {

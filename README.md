@@ -1,16 +1,44 @@
-# catalogue_borne
+# Apotech Kiosk & Apotech Sync (`catalogue_borne-main`)
 
-A new Flutter project.
+Ce dépôt contient :
+- **Apotech Kiosk** (Flutter — Web `https://apotech.web.app`, Windows 43" portrait, Android `dz.apotech.kiosk`) : borne libre-service tactile en officine.
+- **Apotech Sync** (`apotech_sync.py` + `kapsul_sync/` + `apotech_sync.spec` `--onedir` + `scripts/nssm/`) : service Windows **`ApotechSyncService`** (NSSM) de synchronisation temps réel **XpertPharm 5 (SQL Server) ↔ Apotech Cloud (Firestore)** déployé dans `C:\Apotech\`.
 
-## Getting Started
+---
 
-This project is a starting point for a Flutter application.
+## Documentation
+- **Manuel complet (Pharmacien, Borne, Super Admin, Développeur)** : voir [../README.md](../README.md)
+- **Guide terrain Technicien Officine (installation sans SSMS/`sqlcmd`)** : voir [docs/GUIDE_TECHNICIEN.md](docs/GUIDE_TECHNICIEN.md)
+- **Recette & Déploiement production** : voir [docs/RECETTE_ET_DEPLOIEMENT.md](docs/RECETTE_ET_DEPLOIEMENT.md)
 
-A few resources to get you started if this is your first Flutter project:
+## Commandes rapides
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+### Tests (sans officine réelle)
+```bash
+# Connecteur Python Apotech Sync (25 tests unitaires + E2E)
+python3 -m unittest discover -s tests -v
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+# Borne Flutter Apotech Kiosk (6 tests)
+flutter pub get && flutter test
+```
+
+### Exploitation connecteur (`apotech_sync.exe`)
+```powershell
+# Assistant interactif de configuration (C:\Apotech\data\apotech_config.json)
+.\apotech_sync.exe --configure --data-dir "C:\Apotech\data"
+
+# Diagnostic 100 % lecture seule (ODBC, compte Windows, SQL, Firestore)
+.\apotech_sync.exe --check --data-dir "C:\Apotech\data"
+
+# Simulation d'un cycle complet sans écriture
+.\apotech_sync.exe --dry-run --once --data-dir "C:\Apotech\data"
+
+# Installation du service Windows NSSM (ApotechSyncService)
+.\scripts\nssm\install_service.ps1 -DataDir "C:\Apotech\data"
+```
+
+### Déploiement Web (`https://apotech.web.app`)
+```bash
+flutter build web --release --no-wasm-dry-run
+firebase deploy --only hosting:apotech --project forum-fd15c
+```

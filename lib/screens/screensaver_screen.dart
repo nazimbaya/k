@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:catalogue_borne/services/analytics_service.dart';
+import 'package:catalogue_borne/services/catalog_service.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -47,9 +49,19 @@ class _ScreensaverScreenState extends State<ScreensaverScreen> {
               );
             }
 
+            final now = DateTime.now();
             final slides = snapshot.data!.docs.where((doc) {
-              final url = (doc.data()['imageUrl'] ?? '').toString().trim();
-              return url.isNotEmpty;
+              final d = doc.data();
+              final url = (d['imageUrl'] ?? '').toString().trim();
+              if (url.isEmpty) return false;
+              // Filtrage optionnel par dates de campagne DOOH
+              if (d['startDate'] is Timestamp && now.isBefore((d['startDate'] as Timestamp).toDate())) {
+                return false;
+              }
+              if (d['endDate'] is Timestamp && now.isAfter((d['endDate'] as Timestamp).toDate())) {
+                return false;
+              }
+              return true;
             }).toList();
 
             if (slides.isEmpty) return _buildDefaultScreensaver();
@@ -68,6 +80,10 @@ class _ScreensaverScreenState extends State<ScreensaverScreen> {
                     scrollPhysics: const NeverScrollableScrollPhysics(),
                     onPageChanged: (index, reason) {
                       if (mounted) setState(() => _currentIndex = index);
+                      final ownerId = CatalogService().boundOwnerId ?? '';
+                      if (ownerId.isNotEmpty && index < slides.length) {
+                        AnalyticsService().trackAdImpression(ownerId, slides[index].id);
+                      }
                     },
                   ),
                   itemBuilder: (context, index, realIndex) {
@@ -301,7 +317,7 @@ class _BlinkingTextState extends State<BlinkingText> with SingleTickerProviderSt
         child: const Text(
           "TOUCHER L'ÉCRAN POUR COMMENCER",
           textAlign: TextAlign.center,
-          style: TextStyle(
+          style: const TextStyle(
             color: Colors.white,
             fontSize: 18,
             fontWeight: FontWeight.bold,

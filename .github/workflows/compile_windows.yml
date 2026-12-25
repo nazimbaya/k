@@ -1,4 +1,4 @@
-name: Build Windows Borne + Kapsul Workflow Installer
+name: Build Windows Apotech Kiosk + Apotech Sync Installer
 
 on:
   push:
@@ -26,10 +26,10 @@ jobs:
       - name: Run Python connector unit & E2E tests
         run: python -m unittest discover -s tests -v
 
-      - name: Build kapsul_workflow (--onedir via PyInstaller)
+      - name: Build apotech_sync (--onedir via PyInstaller)
         run: |
-          pyinstaller --clean --noconfirm kapsul_workflow.spec
-          .\dist\kapsul_workflow\kapsul_workflow.exe --version
+          pyinstaller --clean --noconfirm apotech_sync.spec
+          .\dist\apotech_sync\apotech_sync.exe --version
 
       - name: Set up Flutter (stable)
         uses: subosito/flutter-action@v2
@@ -59,6 +59,17 @@ jobs:
             choco install innosetup -y --no-progress
           }
 
+      - name: Sign Windows executables (Authenticode SHA-256 if secrets configured)
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          .\scripts\sign_windows.ps1 -Files @(
+            "dist\apotech_sync\apotech_sync.exe",
+            "build\windows\x64\runner\Release\catalogue_borne.exe"
+          )
+
       - name: Build Windows Installer (Inno Setup)
         shell: pwsh
         run: |
@@ -71,26 +82,42 @@ jobs:
           }
           & $iscc setup_script.iss
 
-      - name: Upload Windows Installer (.exe)
+      - name: Sign Installer & generate SHA-256 checksums for OTA updates
+        shell: pwsh
+        env:
+          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
+          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+        run: |
+          Compress-Archive -Path "dist\apotech_sync\*" -DestinationPath "dist\apotech_sync.zip" -Force
+          .\scripts\sign_windows.ps1 -Files @(
+            "dist\Installation_Apotech_Kiosk.exe",
+            "dist\apotech_sync.zip"
+          )
+
+      - name: Upload Windows Installer (.exe + .sha256)
         uses: actions/upload-artifact@v4
         with:
-          name: kapsul-borne-installer-windows
-          path: dist/Installation_Kapsul_Borne.exe
+          name: apotech-kiosk-installer-windows
+          path: |
+            dist/Installation_Apotech_Kiosk.exe
+            dist/Installation_Apotech_Kiosk.exe.sha256
           if-no-files-found: error
 
-      - name: Upload kapsul_workflow (--onedir + scripts NSSM)
+      - name: Upload apotech_sync (--onedir, .zip + .sha256 + scripts NSSM)
         uses: actions/upload-artifact@v4
         with:
-          name: kapsul-workflow-windows-onedir
+          name: apotech-sync-windows-onedir
           path: |
-            dist/kapsul_workflow/
-            kapsul_config.example.json
+            dist/apotech_sync/
+            dist/apotech_sync.zip
+            dist/apotech_sync.zip.sha256
+            apotech_config.example.json
             scripts/nssm/
           if-no-files-found: error
 
       - name: Upload raw Flutter Windows Release
         uses: actions/upload-artifact@v4
         with:
-          name: windows-app-release
+          name: apotech-kiosk-windows-release
           path: build/windows/x64/runner/Release/
           if-no-files-found: error

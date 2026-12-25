@@ -264,7 +264,7 @@ def classify_sql_error(exc: Exception, auth_mode: str = "windows") -> SqlErrorDi
             is_transient=False,
             summary=f"Base de données introuvable ou inaccessible (erreur 4060) : {raw}",
             remediation=(
-                "Vérifiez DATABASE_NAME dans kapsul_config.json et que l'utilisateur SQL "
+                "Vérifiez DATABASE_NAME dans apotech_config.json et que l'utilisateur SQL "
                 "dispose d'un mappage sur cette base."
             ),
         )
@@ -286,7 +286,7 @@ def classify_sql_error(exc: Exception, auth_mode: str = "windows") -> SqlErrorDi
             is_transient=False,
             summary=f"Erreur driver/attribut ODBC : {raw}",
             remediation=(
-                "Vérifiez ODBC_DRIVER dans kapsul_config.json ou installez Microsoft ODBC Driver 17 for SQL Server."
+                "Vérifiez ODBC_DRIVER dans apotech_config.json ou installez Microsoft ODBC Driver 17 for SQL Server."
             ),
         )
 
@@ -328,7 +328,7 @@ def classify_sql_error(exc: Exception, auth_mode: str = "windows") -> SqlErrorDi
         category="SQL_UNKNOWN",
         is_transient=True,
         summary=f"Erreur SQL : {raw}",
-        remediation="Consultez kapsul_service.log pour le détail complet.",
+        remediation="Consultez apotech_sync.log pour le détail complet.",
     )
 
 
@@ -763,10 +763,10 @@ GROUP BY p.CODE_PRODUIT
                     0,
                     "A",
                     "41",
-                    "KAPSUL_BORNE",
-                    "KAP",
+                    "APOTECH_SYNC",
+                    "APO",
                     "CAISSE_BORNE",
-                    "KAPSUL_SYSTEM",
+                    "APOTECH_SYNC",
                 ),
             )
             for params in detail_params:

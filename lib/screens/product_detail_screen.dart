@@ -5,6 +5,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../models/product_model.dart';
+import '../services/analytics_service.dart';
 import '../services/catalog_service.dart';
 import '../services/panier_service.dart';
 import '../services/sound_service.dart';
@@ -25,6 +26,12 @@ class ProductDetailScreen extends StatefulWidget {
 
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   int _quantity = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    AnalyticsService().trackProductView(widget.product.ownerId, widget.product);
+  }
 
   void _onQuantityChanged() => SoundService().playPop();
 
@@ -410,7 +417,7 @@ void _addToCart(double finalPrice) {
             Icon(Icons.auto_awesome, color: widget.primaryColor, size: 30),
             const SizedBox(width: 12),
             Text(
-              "Vous aimerez aussi",
+              "Complétez votre routine",
               style: GoogleFonts.montserrat(
                 fontSize: 28,
                 fontWeight: FontWeight.w900,
@@ -425,10 +432,9 @@ void _addToCart(double finalPrice) {
           child: AnimatedBuilder(
             animation: CatalogService(),
             builder: (context, _) {
-              final related = CatalogService().byCategory(
-                widget.product.category,
-                excludeIds: {widget.product.id},
-                limit: 8,
+              final related = CatalogService().routineSuggestionsFor(
+                widget.product,
+                limit: 6,
               );
               if (related.isEmpty) return const SizedBox();
 

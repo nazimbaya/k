@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:catalogue_borne/firebase_options.dart';
 import 'package:catalogue_borne/screens/blocked_screen.dart';
 import 'package:catalogue_borne/screens/home_screen.dart';
@@ -5,6 +6,7 @@ import 'package:catalogue_borne/screens/setup_screen.dart';
 import 'package:catalogue_borne/services/activation_service.dart';
 import 'package:catalogue_borne/services/catalog_service.dart';
 import 'package:catalogue_borne/services/panier_service.dart';
+import 'package:catalogue_borne/services/service_health_service.dart';
 import 'package:catalogue_borne/services/sound_service.dart';
 import 'package:catalogue_borne/widget/inactivity_wrapper.dart';
 
@@ -21,15 +23,18 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:window_manager/window_manager.dart';
 
 // ═══════════════════════════════════════════════════════════════
-// KAPSUL TECH - OPTIMISÉ TOTEM 43" WINDOWS 4K PORTRAIT
+// APOTECH KIOSK - OPTIMISÉ TOTEM 43" WINDOWS 4K PORTRAIT
 // ═══════════════════════════════════════════════════════════════
 
-const Color kTechBlue = Color(0xFF12177B);
+const Color kApotechOrange = Color(0xFFF16443);
+const Color kTechBlue = kApotechOrange;
+const Color kApotechSage = Color(0xFF3D7A6E);
 const Color kInnovationPink = Color(0xFFFE63EF);
 const Color kPrecisionWhite = Color(0xFFEDEDED);
 const Color kSimplicityBlack = Color(0xFF000000);
 const Color kErrorRed = Color(0xFFE53935);
 
+const String kKioskAppVersion = '2.0.0';
 const bool kProductionMode = bool.fromEnvironment('KAPSUL_PROD_KIOSK', defaultValue: true);
 const Size kTotemResolution = Size(2160, 3840);
 const double kTotemScaleFactor = 1.6;
@@ -71,11 +76,31 @@ void main() async {
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
-  if (kIsWeb || defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS) {
+  const bool enableWebAppCheck = bool.fromEnvironment(
+    'APOTECH_ENABLE_WEB_APP_CHECK',
+    defaultValue: false,
+  );
+  const String recaptchaKey = String.fromEnvironment(
+    'APOTECH_RECAPTCHA_SITE_KEY',
+    defaultValue: '',
+  );
+
+  final bool shouldActivateAppCheck =
+      (!kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.android ||
+              defaultTargetPlatform == TargetPlatform.iOS)) ||
+      (kIsWeb && enableWebAppCheck && recaptchaKey.isNotEmpty);
+
+  if (shouldActivateAppCheck) {
     try {
       await FirebaseAppCheck.instance.activate(
         androidProvider: kReleaseMode ? AndroidProvider.playIntegrity : AndroidProvider.debug,
-        webProvider: ReCaptchaV3Provider('6Leta0wsAAAAABTz7FWH1RGxPjGPsW2yr16mehJd'),
+        appleProvider: kReleaseMode
+            ? AppleProvider.appAttestWithDeviceCheckFallback
+            : AppleProvider.debug,
+        webProvider: recaptchaKey.isNotEmpty
+            ? ReCaptchaEnterpriseProvider(recaptchaKey)
+            : null,
       );
     } catch (e) {
       debugPrint('⚠️ App Check non activé : $e');
@@ -115,44 +140,75 @@ class BorneApp extends StatefulWidget {
 class _BorneAppState extends State<BorneApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
   final ActivationService _activationService = ActivationService();
+  late final ValueNotifier<String?> _clientIdNotifier;
 
-  String? _clientId;
+  String? get _clientId => _clientIdNotifier.value;
   late Color _currentColor;
   String? _kioskPinHash;
   bool _isMaintenanceDialogOpen = false;
 
-  // Streams conservés dans le State (évite la recréation à chaque build())
-  Stream<DocumentSnapshot<Map<String, dynamic>>>? _settingsStream;
+  // Abonnement settings & stream licence conservés dans le State
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _settingsSub;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _licenseStream;
 
   @override
   void initState() {
     super.initState();
-    _clientId = widget.clientId;
+    _clientIdNotifier = ValueNotifier<String?>(widget.clientId);
     _currentColor = _hexToColor(widget.initialColorHex);
-    _bindClientStreams(_clientId);
+    _bindClientStreams(widget.clientId);
+  }
+
+  @override
+  void dispose() {
+    _settingsSub?.cancel();
+    _clientIdNotifier.dispose();
+    super.dispose();
   }
 
   void _bindClientStreams(String? uid) {
+    _settingsSub?.cancel();
+    _settingsSub = null;
     if (uid == null || uid.isEmpty) {
-      _settingsStream = null;
       _licenseStream = null;
       _kioskPinHash = null;
       return;
     }
-    _settingsStream = FirebaseFirestore.instance.collection('settings').doc(uid).snapshots();
+
     _licenseStream = FirebaseFirestore.instance
         .collection('activations')
         .where('linkedUserId', isEqualTo: uid)
         .limit(1)
         .snapshots();
+
+    _settingsSub = FirebaseFirestore.instance
+        .collection('settings')
+        .doc(uid)
+        .snapshots()
+        .listen(
+          (snapshot) {
+            if (!snapshot.exists) return;
+            final data = snapshot.data() ?? <String, dynamic>{};
+            _kioskPinHash = data['kioskPinHash']?.toString();
+            final rawHex = data['primaryColor']?.toString();
+            if (rawHex != null && rawHex.isNotEmpty) {
+              final newColor = _hexToColor(rawHex);
+              if (newColor.value != _currentColor.value && mounted) {
+                setState(() => _currentColor = newColor);
+                _updateColorCache(rawHex);
+              }
+            }
+          },
+          onError: (Object error) {
+            debugPrint('[SETTINGS] Erreur flux settings : $error');
+          },
+        );
   }
 
   void _onKioskActivated(String ownerId) {
-    setState(() {
-      _clientId = ownerId;
-      _bindClientStreams(ownerId);
-    });
+    _bindClientStreams(ownerId);
+    _clientIdNotifier.value = ownerId;
+    if (mounted) setState(() {});
   }
 
   Future<void> _resetAndDisconnectKiosk() async {
@@ -160,11 +216,10 @@ class _BorneAppState extends State<BorneApp> {
     CatalogService().clear();
     await _activationService.resetKiosk();
     if (!mounted) return;
-    setState(() {
-      _clientId = null;
-      _bindClientStreams(null);
-    });
+    _bindClientStreams(null);
+    _clientIdNotifier.value = null;
     _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    setState(() {});
   }
 
   Color _hexToColor(String? hex) {
@@ -185,8 +240,19 @@ class _BorneAppState extends State<BorneApp> {
     }
   }
 
+  String _formatPingTimestamp(DateTime? dt) {
+    if (dt == null) return 'Jamais';
+    final d = dt.day.toString().padLeft(2, '0');
+    final m = dt.month.toString().padLeft(2, '0');
+    final y = dt.year.toString();
+    final hh = dt.hour.toString().padLeft(2, '0');
+    final mm = dt.minute.toString().padLeft(2, '0');
+    final ss = dt.second.toString().padLeft(2, '0');
+    return '$d/$m/$y à $hh:$mm:$ss';
+  }
+
   // ═══════════════════════════════════════════════════════════
-  // MENU MAINTENANCE SÉCURISÉ PAR CODE PIN PHARMACIEN
+  // MENU MAINTENANCE SÉCURISÉ PAR CODE PIN PHARMACIEN + STATUT RAPIDE
   // ═══════════════════════════════════════════════════════════
   Future<void> _openMaintenanceMenu() async {
     if (_isMaintenanceDialogOpen) return;
@@ -195,7 +261,11 @@ class _BorneAppState extends State<BorneApp> {
 
     setState(() => _isMaintenanceDialogOpen = true);
     final pinController = TextEditingController();
+    final healthStream = (_clientId != null && _clientId!.isNotEmpty)
+        ? ServiceHealthService().watchHealth(_clientId!)
+        : null;
     String? pinError;
+    String? refreshNotice;
 
     try {
       final String? action = await showDialog<String>(
@@ -215,7 +285,7 @@ class _BorneAppState extends State<BorneApp> {
               ],
             ),
             content: SizedBox(
-              width: 520,
+              width: 560,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -228,10 +298,125 @@ class _BorneAppState extends State<BorneApp> {
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
-                        "PIN par défaut : 0000 (configurez un PIN personnel dans Kapsul Manager).",
+                        "PIN par défaut : 0000 (configurez un PIN personnel dans Apotech Manager).",
                         style: GoogleFonts.montserrat(fontSize: 14, color: Colors.orange.shade800),
                       ),
                     ),
+                  const SizedBox(height: 14),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              "Statut rapide — Apotech Kiosk v$kKioskAppVersion",
+                              style: GoogleFonts.montserrat(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.black87,
+                              ),
+                            ),
+                            if (_clientId != null && _clientId!.isNotEmpty)
+                              TextButton.icon(
+                                onPressed: () {
+                                  CatalogService().forceRefresh();
+                                  _bindClientStreams(_clientId);
+                                  setDialogState(() {
+                                    refreshNotice =
+                                        "Rafraîchissement lancé (${_formatPingTimestamp(DateTime.now())})";
+                                  });
+                                },
+                                icon: const Icon(Icons.refresh_rounded, size: 18),
+                                label: Text(
+                                  "Forcer rafraîchissement",
+                                  style: GoogleFonts.montserrat(fontSize: 12, fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          "ID Pharmacie : ${_clientId ?? 'Non associée'}",
+                          style: GoogleFonts.montserrat(fontSize: 12, color: Colors.black87),
+                        ),
+                        AnimatedBuilder(
+                          animation: CatalogService(),
+                          builder: (_, __) => Text(
+                            "Catalogue : ${CatalogService().products.length} produits "
+                            "(${CatalogService().usingCdnSnapshot ? 'CDN Snapshot' : 'Firestore Direct'})",
+                            style: GoogleFonts.montserrat(fontSize: 12, color: Colors.black54),
+                          ),
+                        ),
+                        if (healthStream != null)
+                          StreamBuilder<ServiceHealthSnapshot>(
+                            stream: healthStream,
+                            builder: (_, snap) {
+                              final h = snap.data;
+                              final Color statusColor = h == null
+                                  ? Colors.grey
+                                  : (h.status == PosConnectionStatus.online
+                                      ? Colors.green.shade700
+                                      : (h.status == PosConnectionStatus.posOffline
+                                          ? Colors.orange.shade800
+                                          : Colors.red.shade700));
+                              final String statusText = h?.label ?? 'Vérification en cours...';
+                              final String pingText = _formatPingTimestamp(h?.lastSyncPing);
+                              final String svcVer = (h?.serviceVersion != null && h!.serviceVersion!.isNotEmpty)
+                                  ? ' (Sync v${h.serviceVersion})'
+                                  : '';
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 6),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Icon(Icons.circle, size: 10, color: statusColor),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            "$statusText$svcVer",
+                                            style: GoogleFonts.montserrat(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.bold,
+                                              color: statusColor,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Text(
+                                      "Dernier ping SQL : $pingText",
+                                      style: GoogleFonts.montserrat(fontSize: 12, color: Colors.black54),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        if (refreshNotice != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Text(
+                              refreshNotice!,
+                              style: GoogleFonts.montserrat(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.green.shade700,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 20),
                   TextField(
                     controller: pinController,
@@ -338,37 +523,19 @@ class _BorneAppState extends State<BorneApp> {
   }
 
   Widget _buildContent() {
-    if (_clientId == null || _settingsStream == null) {
-      return _buildMaterialApp(
-        _currentColor,
-        SetupScreen(onActivated: _onKioskActivated),
-      );
-    }
-
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: _settingsStream,
-      builder: (context, snapshot) {
-        if (snapshot.hasData && snapshot.data!.exists) {
-          final data = snapshot.data!.data() ?? <String, dynamic>{};
-          _kioskPinHash = data['kioskPinHash']?.toString();
-          final rawHex = data['primaryColor']?.toString();
-          if (rawHex != null && rawHex.isNotEmpty) {
-            final newColor = _hexToColor(rawHex);
-            if (newColor.value != _currentColor.value) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) {
-                  setState(() => _currentColor = newColor);
-                  _updateColorCache(rawHex);
-                }
-              });
-            }
+    // Un seul MaterialApp stable ; le ValueListenableBuilder à l'intérieur de `home`
+    // garantit la bascule immédiate SetupScreen <-> HomeScreen sans bloquer le Navigator.
+    return _buildMaterialApp(
+      _currentColor,
+      ValueListenableBuilder<String?>(
+        valueListenable: _clientIdNotifier,
+        builder: (context, uid, _) {
+          if (uid == null || uid.isEmpty) {
+            return SetupScreen(onActivated: _onKioskActivated);
           }
-        }
-        return _buildMaterialApp(
-          _currentColor,
-          _buildStatusGuardian(_clientId!),
-        );
-      },
+          return _buildStatusGuardian(uid);
+        },
+      ),
     );
   }
 
@@ -427,7 +594,7 @@ class _BorneAppState extends State<BorneApp> {
     return MaterialApp(
       navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
-      title: 'Kapsul Tech',
+      title: 'Apotech Kiosk',
       scrollBehavior: MyCustomScrollBehavior(),
       theme: ThemeData(
         useMaterial3: true,

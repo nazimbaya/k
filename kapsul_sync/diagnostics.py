@@ -9,7 +9,8 @@ from typing import Any, Callable, Optional
 
 from . import SCHEMA_VERSION, __version__
 from .config import AppConfig, _is_directory_writable
-from .firestore_client import init_firestore_client
+from .firestore_client import init_firestore_client, init_firestore_client_from_config
+from .pos_adapters import create_pos_adapter
 from .security import redact_secrets
 from .sql_client import SqlRepository, build_connection_string, classify_sql_error, get_current_os_user
 
@@ -28,8 +29,7 @@ def run_diagnostics(
     firestore_factory: Optional[Callable[[Any], Any]] = None,
 ) -> tuple[int, list[CheckItem]]:
     """Exécute tous les contrôles de santé en lecture seule sans modifier aucune donnée."""
-    repo = sql_repo if sql_repo is not None else SqlRepository(config)
-    fs_init = firestore_factory if firestore_factory is not None else init_firestore_client
+    repo: Any = sql_repo if sql_repo is not None else create_pos_adapter(config)
     results: list[CheckItem] = []
 
     # 1. Contexte système & utilisateur Windows actif
@@ -39,8 +39,8 @@ def run_diagnostics(
             name="Environnement & Utilisateur OS",
             status="OK",
             detail=(
-                f"kapsul_workflow v{__version__} (schema v{SCHEMA_VERSION}) | Python {platform.python_version()} | "
-                f"Frozen={getattr(sys, 'frozen', False)} | Utilisateur='{os_user}'"
+                f"apotech_sync v{__version__} (schema v{SCHEMA_VERSION}, LGO={config.pos_adapter}) | "
+                f"Python {platform.python_version()} | Frozen={getattr(sys, 'frozen', False)} | Utilisateur='{os_user}'"
             ),
         )
     )
@@ -76,7 +76,7 @@ def run_diagnostics(
             name="Dossier données & logs",
             status="OK" if writable else "FAIL",
             detail=f"data_dir='{config.data_dir}' | log_file='{config.log_file}'",
-            remediation="" if writable else "Vérifiez les permissions NTFS ou configurez KAPSUL_DATA_DIR vers C:\\ProgramData\\KapsulSync.",
+            remediation="" if writable else "Vérifiez les permissions NTFS ou configurez APOTECH_DATA_DIR vers C:\\Apotech\\data.",
         )
     )
 
@@ -132,9 +132,12 @@ def run_diagnostics(
             sql_connected = False
 
         if sql_connected:
-            tables_to_check = [("STK_PRODUITS", "CODE_PRODUIT"), ("STK_STOCK", "CODE_PRODUIT")]
-            if config.orders_enabled:
-                tables_to_check.append(("VTE_VENTE", "CODE_VENTE"))
+            if hasattr(repo, "required_tables"):
+                tables_to_check = list(repo.required_tables(config.orders_enabled))
+            else:
+                tables_to_check = [("STK_PRODUITS", "CODE_PRODUIT"), ("STK_STOCK", "CODE_PRODUIT")]
+                if config.orders_enabled:
+                    tables_to_check.append(("VTE_VENTE", "CODE_VENTE"))
             for table, col in tables_to_check:
                 try:
                     repo.probe_table_read(table, col)
@@ -156,18 +159,49 @@ def run_diagnostics(
                         )
                     )
 
-    # 5. Clé Firebase & connectivité Firestore (lecture seule)
-    if not config.firebase_key_path.exists():
+    # 5. Authentification Firebase (mode cloisonné prioritaire vs Admin SDK legacy)
+    fb_mode = config.effective_firebase_auth_mode()
+    if fb_mode == "scoped_token":
+        try:
+            db = firestore_factory(config) if firestore_factory is not None else init_firestore_client_from_config(config)
+            doc = db.collection("settings").document(config.pharmacie_uid).get()
+            exists_txt = "document settings trouvé" if getattr(doc, "exists", False) else "document settings absent (sera créé au heartbeat)"
+            results.append(
+                CheckItem(
+                    name="Connectivité Firestore (Mode cloisonné sans Admin SDK)",
+                    status="OK",
+                    detail=f"Accès cloisonné OK pour ownerId='{config.pharmacie_uid}' ({exists_txt}).",
+                )
+            )
+        except Exception as exc:
+            results.append(
+                CheckItem(
+                    name="Connectivité Firestore (Mode cloisonné)",
+                    status="FAIL",
+                    detail=redact_secrets(str(exc)),
+                    remediation="Vérifiez le secret connecteur (--set-connector-secret) et que la licence pharmacie est active.",
+                )
+            )
+    elif not config.firebase_key_path.exists():
         results.append(
             CheckItem(
-                name="Clé Firebase Admin SDK",
+                name="Authentification Firebase",
                 status="FAIL",
-                detail=f"Fichier introuvable : {config.firebase_key_path}",
-                remediation="Déposez kapsul-firebase-adminsdk.json dans data_dir ou définissez FIREBASE_KEY_PATH.",
+                detail=f"Aucun secret connecteur configuré et clé Admin introuvable : {config.firebase_key_path}",
+                remediation="Recommandé : générez un secret connecteur dans Apotech Manager puis lancez 'apotech_sync.exe --set-connector-secret'.",
             )
         )
     else:
+        results.append(
+            CheckItem(
+                name="Mode d'authentification Firebase",
+                status="WARN",
+                detail="Clé Firebase Admin SDK globale détectée (mode legacy).",
+                remediation="Migrez vers un secret connecteur cloisonné (--set-connector-secret) afin de supprimer le fichier Admin SDK de ce PC.",
+            )
+        )
         try:
+            fs_init = firestore_factory if firestore_factory is not None else init_firestore_client
             db = fs_init(config.firebase_key_path)
             doc = db.collection("settings").document(config.pharmacie_uid).get()
             exists_txt = "document settings trouvé" if getattr(doc, "exists", False) else "document settings absent (sera créé au heartbeat)"
@@ -193,7 +227,7 @@ def run_diagnostics(
 
 
 def format_diagnostics_report(items: list[CheckItem]) -> str:
-    lines = ["=" * 70, "DIAGNOSTIC KAPSUL WORKFLOW (--check / LECTURE SEULE)", "=" * 70]
+    lines = ["=" * 70, "DIAGNOSTIC APOTECH SYNC (--check / LECTURE SEULE)", "=" * 70]
     for item in items:
         lines.append(f"[{item.status}] {item.name}: {item.detail}")
         if item.remediation:

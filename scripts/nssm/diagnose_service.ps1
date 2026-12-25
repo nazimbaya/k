@@ -1,19 +1,19 @@
 <#
 .SYNOPSIS
-    Diagnostique rapidement le service KapsulSync sur un poste officine sans SSMS ni sqlcmd.
+    Diagnostique rapidement le service ApotechSyncService sur un poste officine sans SSMS ni sqlcmd.
 #>
 [CmdletBinding()]
 param(
-    [string]$ServiceName = "KapsulSync",
+    [string]$ServiceName = "ApotechSyncService",
     [string]$AppExe = "",
-    [string]$DataDir = "C:\ProgramData\KapsulSync",
+    [string]$DataDir = "C:\Apotech\data",
     [int]$TailLines = 30
 )
 
 $ErrorActionPreference = "Continue"
 
 Write-Host "============================================================" -ForegroundColor Cyan
-Write-Host " DIAGNOSTIC SERVICE KAPSUL SYNC ($ServiceName)" -ForegroundColor Cyan
+Write-Host " DIAGNOSTIC SERVICE APOTECH SYNC ($ServiceName)" -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 
 # 1. Etat du service Windows & compte d'execution
@@ -32,9 +32,10 @@ Get-Service -Name "*SQL*" -ErrorAction SilentlyContinue | Format-Table Name, Dis
 # 3. Diagnostic applicatif --check (lecture seule)
 if (-not $AppExe) {
     $candidates = @(
-        (Join-Path $PSScriptRoot "..\..\kapsul_workflow\kapsul_workflow.exe"),
-        (Join-Path $PSScriptRoot "..\..\dist\kapsul_workflow\kapsul_workflow.exe"),
-        "C:\Program Files\Kapsul Borne\kapsul_workflow\kapsul_workflow.exe"
+        "C:\Apotech\apotech_sync\apotech_sync.exe",
+        (Join-Path $PSScriptRoot "..\..\apotech_sync\apotech_sync.exe"),
+        (Join-Path $PSScriptRoot "..\..\dist\apotech_sync\apotech_sync.exe"),
+        (Join-Path $PSScriptRoot "..\..\kapsul_workflow\kapsul_workflow.exe")
     )
     foreach ($cand in $candidates) {
         if (Test-Path $cand) {
@@ -45,14 +46,18 @@ if (-not $AppExe) {
 }
 
 if ($AppExe -and (Test-Path $AppExe)) {
-    Write-Host "`n[CHECK] Execution de kapsul_workflow.exe --check --data-dir `"$DataDir`"..." -ForegroundColor Cyan
+    Write-Host "`n[CHECK] Execution de apotech_sync.exe --check --data-dir `"$DataDir`"..." -ForegroundColor Cyan
     & $AppExe --check --data-dir $DataDir
 } else {
-    Write-Warning "kapsul_workflow.exe introuvable. Passez -AppExe."
+    Write-Warning "apotech_sync.exe introuvable. Passez -AppExe."
 }
 
 # 4. Dernieres lignes des logs
-$appLog = Join-Path $DataDir "logs\kapsul_service.log"
+$appLog = Join-Path $DataDir "logs\apotech_sync.log"
+if (-not (Test-Path $appLog)) {
+    $legacyLog = Join-Path $DataDir "logs\kapsul_service.log"
+    if (Test-Path $legacyLog) { $appLog = $legacyLog }
+}
 $errLog = Join-Path $DataDir "logs\nssm_stderr.log"
 
 if (Test-Path $appLog) {

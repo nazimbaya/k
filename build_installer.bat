@@ -2,21 +2,21 @@
 setlocal
 chcp 65001 > nul
 echo ========================================================
-echo   GENERATEUR D'EXECUTABLE ET INSTALLATEUR KAPSUL BORNE
+echo   GENERATEUR D'EXECUTABLE ET INSTALLATEUR APOTECH KIOSK
 echo ========================================================
 echo.
 
-echo [1/3] Compilation du service Python kapsul_workflow (--onedir)...
-pyinstaller --clean --noconfirm kapsul_workflow.spec
+echo [1/3] Compilation du service Python apotech_sync (--onedir)...
+pyinstaller --clean --noconfirm apotech_sync.spec
 if %ERRORLEVEL% NEQ 0 (
     echo.
-    echo [ERREUR] La compilation PyInstaller de kapsul_workflow a echoue.
+    echo [ERREUR] La compilation PyInstaller de apotech_sync a echoue.
     pause
     exit /b %ERRORLEVEL%
 )
 
 echo.
-echo [2/3] Compilation du projet Flutter en Release Windows...
+echo [2/3] Compilation du projet Flutter Apotech Kiosk en Release Windows...
 call flutter build windows --release
 if %ERRORLEVEL% NEQ 0 (
     echo.
@@ -49,9 +49,12 @@ if "%ISCC_CMD%"=="" (
 "%ISCC_CMD%" setup_script.iss
 if %ERRORLEVEL% EQ 0 (
     echo.
+    echo [4/4] Signature Authenticode Windows et empreintes SHA-256 (si certificat configure)...
+    powershell -ExecutionPolicy Bypass -File "scripts\sign_windows.ps1" -Files "dist\apotech_sync\apotech_sync.exe","dist\Installation_Apotech_Kiosk.exe"
+    echo.
     echo ========================================================
     echo [OK] INSTALLATEUR CREE AVEC SUCCES !
-    echo Fichier disponible dans : dist\Installation_Kapsul_Borne.exe
+    echo Fichier disponible dans : dist\Installation_Apotech_Kiosk.exe
     echo ========================================================
 ) else (
     echo.

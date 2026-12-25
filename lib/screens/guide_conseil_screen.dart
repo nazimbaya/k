@@ -226,7 +226,7 @@ class _GuideConseilScreenState extends State<GuideConseilScreen> {
           _buildStepLine(_currentStep >= 2),
           _buildStepIndicator(2, "Besoin", _currentStep >= 2),
           _buildStepLine(_currentStep >= 3),
-          _buildStepIndicator(3, "Conseil Kapsul", _currentStep >= 3),
+          _buildStepIndicator(3, "Conseil Apotech", _currentStep >= 3),
         ],
       ),
     );
@@ -478,7 +478,7 @@ class _GuideConseilScreenState extends State<GuideConseilScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  "RECOMMANDATION KAPSUL TECH",
+                  "RECOMMANDATION APOTECH",
                   style: GoogleFonts.montserrat(
                     fontSize: 16,
                     fontWeight: FontWeight.w900,

@@ -1,21 +1,21 @@
 <#
 .SYNOPSIS
-    Installe et configure le service Windows KapsulSync via NSSM.
+    Installe et configure le service Windows ApotechSyncService via NSSM.
 .DESCRIPTION
-    - Configure un dossier de donnees separe hors Program Files (defaut: C:\ProgramData\KapsulSync)
-    - Redirige stdout/stderr NSSM vers nssm_stdout.log / nssm_stderr.log (AUCUN conflit avec kapsul_service.log)
+    - Deploie le dossier de donnees dans C:\Apotech\data (modifiable via -DataDir)
+    - Redirige stdout/stderr NSSM vers nssm_stdout.log / nssm_stderr.log (AUCUN conflit avec apotech_sync.log)
     - Configure l'encodage UTF-8 (PYTHONUTF8=1), l'arret propre (SIGINT/Ctrl-C) et le redemarrage automatique
     - Permet de specifier un compte Windows dedie (-ServiceAccount) pour Windows Auth SQL Server
 .EXAMPLE
-    .\install_service.ps1 -AppExe "C:\Program Files\Kapsul Borne\kapsul_workflow\kapsul_workflow.exe"
+    .\install_service.ps1 -AppExe "C:\Apotech\apotech_sync\apotech_sync.exe"
 .EXAMPLE
-    .\install_service.ps1 -AppExe "C:\KapsulSync\kapsul_workflow.exe" -ServiceAccount ".\svc_kapsul"
+    .\install_service.ps1 -AppExe "C:\Apotech\apotech_sync\apotech_sync.exe" -ServiceAccount ".\svc_apotech"
 #>
 [CmdletBinding()]
 param(
-    [string]$ServiceName = "KapsulSync",
+    [string]$ServiceName = "ApotechSyncService",
     [string]$AppExe = "",
-    [string]$DataDir = "C:\ProgramData\KapsulSync",
+    [string]$DataDir = "C:\Apotech\data",
     [string]$NssmPath = "nssm.exe",
     [string]$ServiceAccount = "",
     [switch]$ReadOnly,
@@ -33,9 +33,10 @@ if (-not $currentPrincipal.IsInRole([Security.Principal.WindowsBuiltInRole]::Adm
 # Resolution automatique de l'executable si non fourni
 if (-not $AppExe) {
     $candidates = @(
-        (Join-Path $PSScriptRoot "..\..\kapsul_workflow\kapsul_workflow.exe"),
-        (Join-Path $PSScriptRoot "..\..\dist\kapsul_workflow\kapsul_workflow.exe"),
-        "C:\Program Files\Kapsul Borne\kapsul_workflow\kapsul_workflow.exe"
+        "C:\Apotech\apotech_sync\apotech_sync.exe",
+        (Join-Path $PSScriptRoot "..\..\apotech_sync\apotech_sync.exe"),
+        (Join-Path $PSScriptRoot "..\..\dist\apotech_sync\apotech_sync.exe"),
+        (Join-Path $PSScriptRoot "..\..\kapsul_workflow\kapsul_workflow.exe")
     )
     foreach ($cand in $candidates) {
         if (Test-Path $cand) {
@@ -46,7 +47,7 @@ if (-not $AppExe) {
 }
 
 if (-not $AppExe -or -not (Test-Path $AppExe)) {
-    throw "Executable kapsul_workflow.exe introuvable. Passez -AppExe 'C:\chemin\vers\kapsul_workflow.exe'."
+    throw "Executable apotech_sync.exe introuvable. Passez -AppExe 'C:\Apotech\apotech_sync\apotech_sync.exe'."
 }
 
 $AppDir = Split-Path -Parent $AppExe
@@ -63,14 +64,16 @@ $Nssm = $nssmCmd.Source
 New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 New-Item -ItemType Directory -Force -Path $LogsDir | Out-Null
 
-$configFile = Join-Path $DataDir "kapsul_config.json"
-if (-not (Test-Path $configFile)) {
-    Write-Warning "Fichier $configFile introuvable. Copiez kapsul_config.example.json ou lancez :"
+$configFile = Join-Path $DataDir "apotech_config.json"
+$legacyConfigFile = Join-Path $DataDir "kapsul_config.json"
+$hasConfig = (Test-Path $configFile) -or (Test-Path $legacyConfigFile)
+if (-not $hasConfig) {
+    Write-Warning "Fichier $configFile introuvable. Copiez apotech_config.example.json ou lancez :"
     Write-Warning "  `"$AppExe`" --configure --data-dir `"$DataDir`""
 }
 
 # Diagnostic prealable en lecture seule
-if (-not $SkipCheck -and (Test-Path $configFile)) {
+if (-not $SkipCheck -and $hasConfig) {
     Write-Host "[1/4] Execution du diagnostic prealable (--check)..." -ForegroundColor Cyan
     & $AppExe --check --data-dir $DataDir
     if ($LASTEXITCODE -ne 0) {
@@ -97,15 +100,15 @@ if ($ReadOnly) {
 }
 
 & $Nssm install $ServiceName $AppExe $appParams
-& $Nssm set $ServiceName DisplayName "Kapsul Sync Service (XpertPharm <-> Firestore)"
-& $Nssm set $ServiceName Description "Synchronisation temps reel catalogue, stocks/prix et commandes entre XpertPharm 5 et Firestore."
+& $Nssm set $ServiceName DisplayName "Apotech Sync Service (XpertPharm <-> Cloud)"
+& $Nssm set $ServiceName Description "Synchronisation temps reel catalogue, stocks/prix et commandes entre XpertPharm 5 et Apotech Cloud."
 & $Nssm set $ServiceName AppDirectory $AppDir
 & $Nssm set $ServiceName Start SERVICE_AUTO_START
 
 # Encodage UTF-8 force pour eviter cp1252 sous Windows
 & $Nssm set $ServiceName AppEnvironmentExtra "PYTHONUTF8=1" "PYTHONIOENCODING=utf-8"
 
-# Logs NSSM strictement separes de kapsul_service.log (evite WinError 32 lors de la rotation)
+# Logs NSSM strictement separes de apotech_sync.log (evite WinError 32 lors de la rotation)
 $nssmStdout = Join-Path $LogsDir "nssm_stdout.log"
 $nssmStderr = Join-Path $LogsDir "nssm_stderr.log"
 & $Nssm set $ServiceName AppStdout $nssmStdout
@@ -143,5 +146,5 @@ Start-Sleep -Seconds 2
 Get-Service -Name $ServiceName | Format-Table Name, Status, StartType -AutoSize
 
 Write-Host "[OK] Service '$ServiceName' installe." -ForegroundColor Green
-Write-Host "     Logs applicatifs : $(Join-Path $LogsDir 'kapsul_service.log')"
+Write-Host "     Logs applicatifs : $(Join-Path $LogsDir 'apotech_sync.log')"
 Write-Host "     Logs NSSM        : $nssmStdout / $nssmStderr"

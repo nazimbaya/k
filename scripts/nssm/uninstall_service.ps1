@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-    Arrete et supprime proprement le service Windows KapsulSync via NSSM
-    sans supprimer la configuration ni les logs dans C:\ProgramData\KapsulSync.
+    Arrete et supprime proprement le service Windows ApotechSyncService via NSSM
+    sans supprimer la configuration ni les logs dans C:\Apotech\data.
 #>
 [CmdletBinding()]
 param(
-    [string]$ServiceName = "KapsulSync",
+    [string]$ServiceName = "ApotechSyncService",
     [string]$NssmPath = "nssm.exe"
 )
 
@@ -36,4 +36,4 @@ if ($nssmCmd) {
     sc.exe delete $ServiceName | Out-Null
 }
 
-Write-Host "[OK] Service '$ServiceName' supprime. Les donnees/logs dans ProgramData ont ete conserves." -ForegroundColor Green
+Write-Host "[OK] Service '$ServiceName' supprime. Les donnees/logs dans C:\Apotech\data ont ete conserves." -ForegroundColor Green

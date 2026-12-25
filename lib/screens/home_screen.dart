@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:catalogue_borne/screens/panier_screen.dart';
 import 'package:catalogue_borne/screens/guide_conseil_screen.dart';
+import 'package:catalogue_borne/services/analytics_service.dart';
 import 'package:catalogue_borne/services/catalog_service.dart';
 import 'package:catalogue_borne/services/panier_service.dart';
 import 'package:catalogue_borne/widget/custom_keyboard.dart';
@@ -318,11 +319,12 @@ class _HomeScreenState extends State<HomeScreen> {
                                   onTap: () => setState(() => _selectedCategory = null),
                                 );
                               }
+                              final rawCat = list[index - 1];
                               return _buildCategoryChip(
-                                label: _capitalize(list[index - 1]),
-                                isSelected: _selectedCategory == list[index - 1],
+                                label: _capitalize(rawCat),
+                                isSelected: _selectedCategory == rawCat,
                                 color: primaryColor,
-                                onTap: () => setState(() => _selectedCategory = list[index - 1]),
+                                onTap: () => setState(() => _selectedCategory = rawCat),
                               );
                             },
                           );
@@ -351,6 +353,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       );
 
                       if (products.isEmpty) {
+                        if (_searchQuery.trim().length >= 3) {
+                          AnalyticsService().scheduleMissedSearch(_clientId, _searchQuery);
+                        }
                         return Center(
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,

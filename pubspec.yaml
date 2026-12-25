@@ -1,5 +1,5 @@
 name: catalogue_borne
-description: "Borne interactive Kapsul Tech pour la gestion et la promotion en officine."
+description: "Apotech Kiosk — Borne interactive pour officine pharmaceutique."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -73,19 +73,19 @@ flutter_launcher_icons:
   ios: true
   image_path: "assets/icone.png"
   # Pour Android (Icônes adaptatives)
-  adaptive_icon_background: "#12177B" # Ta couleur Kapsul Tech
-  adaptive_icon_foreground: "assets/icone.png" # Ton logo avec fond TRANSPARENT
+  adaptive_icon_background: "#3D7A6E" # Vert sauge Apotech Kiosk
+  adaptive_icon_foreground: "assets/icone.png"
   windows:
     generate: true
-    icon_size: 48 # Taille standard, mais le package va générer toutes les tailles (.ico)
+    icon_size: 48
 
 flutter_native_splash:
-  color: "#12177B"
+  color: "#F16443"
   image: assets/splash.png
   fullscreen: true
 
   android_12:
-    color: "#12177B"
+    color: "#F16443"
     image: assets/splash.png
     # Supprime icon_background_color s'il y en a un, pour éviter les doubles ronds
 

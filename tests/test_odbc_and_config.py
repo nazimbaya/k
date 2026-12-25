@@ -188,6 +188,42 @@ class TestConfigLoading(unittest.TestCase):
             self.assertFalse(cfg.orders_enabled)
             self.assertEqual(cfg.resolve_sql_password(env=env), "env_secret_value")
 
+    def test_load_config_apotech_primary_and_legacy_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            # 1. Fallback transparent vers kapsul_config.json si apotech_config.json absent
+            legacy = Path(tmp) / "kapsul_config.json"
+            legacy.write_text(
+                json.dumps(
+                    {
+                        "SERVER_NAME": r"SRV\LEGACY",
+                        "DATABASE_NAME": "DB_LEG",
+                        "PHARMACIE_UID": "uid_leg",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            cfg_leg = load_config(data_dir=Path(tmp), app_dir=Path(tmp), env={})
+            self.assertEqual(cfg_leg.database_name, "DB_LEG")
+
+            # 2. Priorité à apotech_config.json et variables APOTECH_*
+            apotech = Path(tmp) / "apotech_config.json"
+            apotech.write_text(
+                json.dumps(
+                    {
+                        "SERVER_NAME": r"SRV\APOTECH",
+                        "DATABASE_NAME": "DB_APO",
+                        "PHARMACIE_UID": "uid_apo",
+                        "AUTH_MODE": "sql",
+                        "SQL_USERNAME": "apotech_sync",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            env = {"APOTECH_SQL_PASSWORD": "apotech_secret_value"}
+            cfg_apo = load_config(data_dir=Path(tmp), app_dir=Path(tmp), env=env)
+            self.assertEqual(cfg_apo.database_name, "DB_APO")
+            self.assertEqual(cfg_apo.resolve_sql_password(env=env), "apotech_secret_value")
+
 
 class TestSqlHealthCoordinator(unittest.TestCase):
     def test_concurrent_workers_share_single_probe_and_exponential_backoff(self) -> None:

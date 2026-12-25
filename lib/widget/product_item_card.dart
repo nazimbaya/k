@@ -17,7 +17,7 @@ class ProductItemCard extends StatelessWidget {
   });
 
   static const Color kInnovationPink = Color(0xFFFE63EF);
-  static const Color brandBlue = Color(0xFF12177B);
+  static const Color brandPrimary = Color(0xFFF16443);
 
   @override
   Widget build(BuildContext context) {
@@ -160,7 +160,7 @@ class ProductItemCard extends StatelessWidget {
                             color: isAvailable
                                 ? (product.isPromo
                                       ? kInnovationPink
-                                      : brandBlue)
+                                      : primaryColor)
                                 : Colors.grey,
                           ),
 
@@ -227,9 +227,7 @@ class ProductItemCard extends StatelessWidget {
                                             color: isAvailable
                                                 ? (product.isPromo
                                                       ? kInnovationPink
-                                                      : const Color(
-                                                          0xFF12177B,
-                                                        ))
+                                                      : primaryColor)
                                                 : Colors.grey,
                                           ),
                                         ),

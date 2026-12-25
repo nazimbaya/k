@@ -1,4 +1,4 @@
-package com.pharmakode.kapsultech
+package dz.apotech.kiosk
 
 import io.flutter.embedding.android.FlutterActivity
 

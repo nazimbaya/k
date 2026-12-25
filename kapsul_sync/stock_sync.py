@@ -13,6 +13,7 @@ from .firestore_client import (
     commit_upsert_batches,
     get_server_timestamp,
     make_product_doc_id,
+    maybe_publish_catalog_snapshot,
 )
 from .sql_client import SqlHealthCoordinator, SqlRepository, StockRow
 from .sync_state import SyncStateStore, compute_payload_hash
@@ -126,6 +127,8 @@ def sync_stocks(
 
     if written == len(operations):
         state_store.update_hashes("stocks", pending_hashes, mark_full_reconcile=full_reconcile)
+    if written > 0:
+        maybe_publish_catalog_snapshot(db, config)
 
     LOGGER.info(
         "[WORKER] [OK] Stocks/prix mis à jour : %d/%d produits modifiés (total SQL: %d).",

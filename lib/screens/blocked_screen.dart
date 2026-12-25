@@ -37,9 +37,9 @@ class BorneBlockedScreen extends StatelessWidget {
 
               const SizedBox(height: 60),
 
-              // Petit logo Pharmakode en bas, discret
+              // Signature Apotech discrète en bas
               const Text(
-                "Pharmakode Systems",
+                "Apotech Systems",
                 style: TextStyle(color: Colors.grey, fontSize: 12),
               ),
             ],

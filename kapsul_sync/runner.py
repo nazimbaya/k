@@ -19,15 +19,18 @@ from .config import (
     interactive_configure,
     load_config,
     resolve_data_dir,
+    store_dpapi_connector_secret,
     store_dpapi_sql_password,
 )
 from .diagnostics import format_diagnostics_report, run_diagnostics
-from .firestore_client import get_server_timestamp, init_firestore_client
+from .firestore_client import get_server_timestamp, init_firestore_client_from_config
 from .logging_setup import configure_logging, ensure_utf8_stdio
 from .order_listener import OrderProcessor
+from .pos_adapters import PosAdapter, create_pos_adapter
 from .sql_client import SqlHealthCoordinator, SqlRepository
 from .stock_sync import sync_stocks
 from .sync_state import SyncStateStore
+from .updater import check_for_update, download_and_verify_update
 
 LOGGER = logging.getLogger("kapsul.runner")
 
@@ -37,11 +40,12 @@ def send_heartbeat(db: Any, config: AppConfig, status: str, sql_healthy: bool) -
     try:
         db.collection("settings").document(config.pharmacie_uid).set(
             {
-                "last_sync_ping": get_server_timestamp(),
+                "last_sync_ping": get_server_timestamp(db),
                 "service_status": status,
                 "service_version": __version__,
                 "schema_version": SCHEMA_VERSION,
                 "sql_healthy": sql_healthy,
+                "pos_adapter": config.pos_adapter,
             },
             merge=True,
         )
@@ -162,7 +166,7 @@ class KapsulServiceRunner:
     def run_forever(self) -> int:
         """Démarre tous les composants coordonnés et attend un signal d'arrêt propre."""
         LOGGER.info(
-            "[SERVICE] Démarrage Kapsul Workflow v%s | ownerId=%s | mode_doc_id=%s | orders=%s | dry_run=%s",
+            "[SERVICE] Démarrage Apotech Sync v%s | ownerId=%s | mode_doc_id=%s | orders=%s | dry_run=%s",
             __version__,
             self._config.pharmacie_uid,
             self._config.product_doc_id_mode,
@@ -208,11 +212,11 @@ class KapsulServiceRunner:
 
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="kapsul_workflow",
-        description="Service de synchronisation temps réel XpertPharm 5 <-> Firestore.",
+        prog="apotech_sync",
+        description="Apotech Sync — Service de synchronisation temps réel XpertPharm 5 <-> Firestore.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    parser.add_argument("--config", type=str, default=None, help="Chemin explicite vers kapsul_config.json.")
+    parser.add_argument("--config", type=str, default=None, help="Chemin explicite vers apotech_config.json.")
     parser.add_argument("--data-dir", type=str, default=None, help="Dossier de données (config, cache, logs).")
     parser.add_argument("--log-level", type=str, default=None, help="Override niveau de log (DEBUG, INFO, WARNING, ERROR).")
     parser.add_argument("--check", action="store_true", help="Diagnostic complet SQL + ODBC + Firestore en lecture seule.")
@@ -220,8 +224,24 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--once", action="store_true", help="Exécute un seul cycle catalogue + stocks puis quitte.")
     parser.add_argument("--force-full-sync", action="store_true", help="Force la réécriture complète sans tenir compte du cache delta.")
     parser.add_argument("--read-only", action="store_true", help="Désactive l'écouteur/injection de commandes (lecture SQL uniquement).")
-    parser.add_argument("--configure", action="store_true", help="Assistant CLI interactif pour créer/éditer kapsul_config.json.")
+    parser.add_argument("--configure", action="store_true", help="Assistant CLI interactif pour créer/éditer apotech_config.json.")
     parser.add_argument("--set-sql-password", action="store_true", help="Stocke le mot de passe SQL chiffré via DPAPI Windows.")
+    parser.add_argument(
+        "--set-connector-secret",
+        action="store_true",
+        help="Stocke le secret connecteur cloisonné (sans clé Admin SDK) chiffré via DPAPI Windows.",
+    )
+    parser.add_argument(
+        "--check-update",
+        action="store_true",
+        help="Vérifie si une mise à jour Apotech Sync est disponible (avec SHA-256).",
+    )
+    parser.add_argument(
+        "--download-update",
+        type=str,
+        default=None,
+        help="Télécharge et vérifie (SHA-256) la dernière mise à jour dans le dossier indiqué.",
+    )
     return parser
 
 
@@ -244,7 +264,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parser.parse_args(argv)
 
     data_dir = resolve_data_dir(explicit_dir=args.data_dir)
-    cfg_path = Path(args.config).expanduser().resolve() if args.config else (data_dir / "kapsul_config.json")
+    if args.config:
+        cfg_path = Path(args.config).expanduser().resolve()
+    else:
+        apotech_cfg = data_dir / "apotech_config.json"
+        legacy_cfg = data_dir / "kapsul_config.json"
+        cfg_path = apotech_cfg if apotech_cfg.exists() or not legacy_cfg.exists() else legacy_cfg
 
     if args.configure:
         try:
@@ -260,6 +285,39 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             return 0
         except Exception as exc:
             print(f"[FAIL] {exc}", file=sys.stderr)
+            return 1
+
+    if args.set_connector_secret:
+        try:
+            store_dpapi_connector_secret(cfg_path)
+            return 0
+        except Exception as exc:
+            print(f"[FAIL] {exc}", file=sys.stderr)
+            return 1
+
+    if args.check_update or args.download_update:
+        try:
+            base_url = "https://europe-west1-forum-fd15c.cloudfunctions.net"
+            if cfg_path.exists():
+                try:
+                    base_url = load_config(config_path=cfg_path, data_dir=data_dir).functions_base_url
+                except Exception:
+                    pass
+            info = check_for_update(functions_base_url=base_url, component="apotech_sync", current_version=__version__)
+            print(
+                f"[UPDATE] Actuelle={info.current_version} | Dernière={info.latest_version} | "
+                f"Min={info.min_version} | Disponible={info.update_available} | Obligatoire={info.update_mandatory}"
+            )
+            if info.release_notes:
+                print(f"[NOTES]  {info.release_notes}")
+            if args.download_update and info.update_available:
+                dest_dir = Path(args.download_update).expanduser().resolve()
+                target = dest_dir / f"apotech_sync_{info.latest_version}.zip"
+                download_and_verify_update(info.download_url, info.sha256, target)
+                print(f"[OK] Paquet vérifié SHA-256 prêt dans : {target}")
+            return 0
+        except Exception as exc:
+            print(f"[FAIL] Vérification mise à jour échouée : {exc}", file=sys.stderr)
             return 1
 
     try:
@@ -286,12 +344,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
 
     try:
-        db = init_firestore_client(config.firebase_key_path)
+        db = init_firestore_client_from_config(config)
     except Exception as exc:
         LOGGER.critical("[FIREBASE] Initialisation impossible : %s", exc)
         return 3
 
-    sql_repo = SqlRepository(config)
+    try:
+        sql_repo: Any = create_pos_adapter(config)
+    except ConfigError as exc:
+        LOGGER.critical("[POS] Adaptateur LGO invalide : %s", exc)
+        return 2
     runner = KapsulServiceRunner(
         config=config,
         db=db,

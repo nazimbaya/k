@@ -57,8 +57,12 @@ dist/
 
 # Secrets, local configuration, runtime caches & logs (NEVER commit)
 *firebase-adminsdk*.json
+apotech-firebase-adminsdk.json
 kapsul-firebase-adminsdk.json
 serviceAccountKey.json
+apotech_config.json
+apotech_sync_state.json
+apotech_sync.log*
 kapsul_config.json
 kapsul_sync_state.json
 kapsul_service.log*

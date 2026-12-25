@@ -9,7 +9,12 @@ from typing import Any, Mapping, Optional
 from urllib.parse import quote
 
 from .config import AppConfig
-from .firestore_client import FirestoreUpsertOp, commit_upsert_batches, make_product_doc_id
+from .firestore_client import (
+    FirestoreUpsertOp,
+    commit_upsert_batches,
+    make_product_doc_id,
+    maybe_publish_catalog_snapshot,
+)
 from .sql_client import CatalogueRow, SqlHealthCoordinator, SqlRepository
 from .sync_state import SyncStateStore, compute_payload_hash
 
@@ -157,6 +162,8 @@ def sync_catalogue(
 
     if written == len(operations):
         state_store.update_hashes("catalogue", pending_hashes, mark_full_reconcile=full_reconcile)
+    if written > 0:
+        maybe_publish_catalog_snapshot(db, config)
 
     LOGGER.info(
         "[CATALOGUE] [OK] Synchronisation terminée : %d/%d produits mis à jour (total SQL: %d).",

@@ -1,5 +1,7 @@
 import 'package:catalogue_borne/models/product_model.dart';
 import 'package:catalogue_borne/services/activation_service.dart';
+import 'package:catalogue_borne/services/analytics_service.dart';
+import 'package:catalogue_borne/services/catalog_service.dart';
 import 'package:catalogue_borne/services/panier_service.dart';
 import 'package:catalogue_borne/services/service_health_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -121,6 +123,85 @@ void main() {
       final missingDoc = ServiceHealthSnapshot.fromDocument(null, isFromCache: false);
       expect(missingDoc.status, PosConnectionStatus.posOffline);
       expect(missingDoc.canAcceptOrders, isFalse);
+    });
+  });
+
+  group('CatalogService CDN Snapshot', () {
+    test('parseSnapshotJson charge proprement un snapshot Storage et ignore les entrées invalides', () {
+      const rawJson = '''
+      {
+        "schemaVersion": 2,
+        "ownerId": "pharmA",
+        "count": 2,
+        "products": [
+          {"id": "pharmA_100", "ownerId": "pharmA", "ref_code": "100", "name": "Ecran SPF50", "category": "Parapharmacie", "price": 2400, "isAvailable": true, "stock_disponible": 5},
+          {"id": "", "name": "Invalide sans id"},
+          {"id": "pharmA_200", "ownerId": "pharmA", "ref_code": "200", "name": "Vitamine D", "category": "Compléments Alimentaires", "price": 900, "isAvailable": false, "stock_disponible": 0}
+        ]
+      }
+      ''';
+
+      final parsed = CatalogService.parseSnapshotJson(rawJson);
+      expect(parsed.length, 2);
+      expect(parsed.first.id, 'pharmA_100');
+      expect(parsed.first.price, 2400.0);
+      expect(parsed.last.isAvailable, isFalse);
+    });
+
+    test('computeRoutineSuggestions recommande un complément de routine en stock', () {
+      final spf = Product(
+        id: 'p1',
+        ownerId: 'pharmA',
+        name: 'Ecran Solaire SPF50+',
+        description: 'Protection visage',
+        category: 'Parapharmacie',
+        price: 2500,
+        imageUrl: '',
+        isAvailable: true,
+        stockDisponible: 5,
+      );
+      final afterSun = Product(
+        id: 'p2',
+        ownerId: 'pharmA',
+        name: 'Lait Après-Soleil Apaisant',
+        description: 'Hydratation',
+        category: 'Parapharmacie',
+        price: 1800,
+        imageUrl: '',
+        isAvailable: true,
+        stockDisponible: 3,
+      );
+      final unrelated = Product(
+        id: 'p3',
+        ownerId: 'pharmA',
+        name: 'Thermomètre Digital',
+        description: 'Mesure température',
+        category: 'Dispositifs Médicaux',
+        price: 1200,
+        imageUrl: '',
+        isAvailable: true,
+        stockDisponible: 10,
+      );
+
+      final suggestions = CatalogService.computeRoutineSuggestions(
+        catalog: [spf, unrelated, afterSun],
+        seedProducts: [spf],
+        limit: 2,
+      );
+      expect(suggestions.first.id, 'p2');
+    });
+  });
+
+  group('AnalyticsService', () {
+    test('génère des IDs journaliers et nettoie les clés Firestore', () {
+      expect(
+        AnalyticsService.dayDocId('pharmA', now: DateTime.utc(2026, 12, 25)),
+        'pharmA_2026-12-25',
+      );
+      expect(
+        AnalyticsService.sanitizeMapKey('Crème / SPF 50+.?'),
+        'crème_spf_50+',
+      );
     });
   });
 }

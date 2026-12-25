@@ -95,7 +95,7 @@ class _SetupScreenState extends State<SetupScreen> {
         case 'CODE_INVALID':
           setState(() {
             _errorMessage =
-                "Clé d'activation invalide : vérifiez la clé dans votre espace Kapsul Manager.";
+                "Clé d'activation invalide : vérifiez la clé dans votre espace Apotech Manager.";
             _errorIcon = Icons.vpn_key_off_rounded;
           });
           break;
@@ -108,7 +108,7 @@ class _SetupScreenState extends State<SetupScreen> {
           break;
         case 'LICENSE_FROZEN':
           setState(() {
-            _errorMessage = "Licence suspendue : veuillez contacter le support Kapsul.";
+            _errorMessage = "Licence suspendue : veuillez contacter le support Apotech.";
             _errorIcon = Icons.lock_outline_rounded;
           });
           break;

@@ -15,41 +15,13 @@
       },
       "oauth_client": [
         {
-          "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
-      "api_key": [
-        {
-          "current_key": "AIzaSyCimZqbUDw-md5KFW3PgUJaeY9-oAFZeRU"
-        }
-      ],
-      "services": {
-        "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
-              "client_type": 3
-            },
-            {
-              "client_id": "70860820399-g2uq1jv4drl0krbb7d57o7doi5f845pn.apps.googleusercontent.com",
-              "client_type": 2,
-              "ios_info": {
-                "bundle_id": "com.example.catalogueBorne"
-              }
-            }
-          ]
-        }
-      }
-    },
-    {
-      "client_info": {
-        "mobilesdk_app_id": "1:70860820399:android:e339d1d531d0acf920e95a",
-        "android_client_info": {
-          "package_name": "com.example.catalogue_borne"
-        }
-      },
-      "oauth_client": [
+          "client_id": "70860820399-8s4lhtu3llmrha59r98seo9ilm8e9gic.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.admin_pharmacie",
+            "certificate_hash": "008583015651e6d22a1f7b4c903df6c5d951cf4a"
+          }
+        },
         {
           "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
           "client_type": 3
@@ -83,6 +55,86 @@
         "mobilesdk_app_id": "1:70860820399:android:cd1234279cc19e7120e95a",
         "android_client_info": {
           "package_name": "com.pharmakode.kapsultech"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "70860820399-qea0cocjgst6q5njvbodid44cocpip3a.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.pharmakode.kapsultech",
+            "certificate_hash": "008583015651e6d22a1f7b4c903df6c5d951cf4a"
+          }
+        },
+        {
+          "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCimZqbUDw-md5KFW3PgUJaeY9-oAFZeRU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "70860820399-g2uq1jv4drl0krbb7d57o7doi5f845pn.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.catalogueBorne"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:70860820399:android:c4c1d0175112bb9f20e95a",
+        "android_client_info": {
+          "package_name": "dz.apotech.kiosk"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCimZqbUDw-md5KFW3PgUJaeY9-oAFZeRU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "70860820399-h4ffv3mj2kvqat1k9p9d5dfm8h3a96ve.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "70860820399-g2uq1jv4drl0krbb7d57o7doi5f845pn.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.catalogueBorne"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:70860820399:android:18ff02be0fbe424720e95a",
+        "android_client_info": {
+          "package_name": "dz.apotech.manager"
         }
       },
       "oauth_client": [
