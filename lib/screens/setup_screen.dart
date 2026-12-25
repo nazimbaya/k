@@ -180,9 +180,9 @@ class _SetupScreenState extends State<SetupScreen> {
                           ),
                           child: ClipOval(
                             child: Padding(
-                              padding: const EdgeInsets.all(20.0),
+                              padding: const EdgeInsets.all(14.0),
                               child: Image.asset(
-                                'assets/splash.png',
+                                'assets/icone.png',
                                 fit: BoxFit.contain,
                                 errorBuilder: (c, e, s) => const Icon(
                                   Icons.local_pharmacy,

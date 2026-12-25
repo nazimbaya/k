@@ -35,7 +35,10 @@ const Color kSimplicityBlack = Color(0xFF000000);
 const Color kErrorRed = Color(0xFFE53935);
 
 const String kKioskAppVersion = '2.0.0';
-const bool kProductionMode = bool.fromEnvironment('KAPSUL_PROD_KIOSK', defaultValue: true);
+const bool kProductionMode = bool.fromEnvironment(
+  'KAPSUL_PROD_KIOSK',
+  defaultValue: true,
+);
 const Size kTotemResolution = Size(2160, 3840);
 const double kTotemScaleFactor = 1.6;
 
@@ -94,7 +97,9 @@ void main() async {
   if (shouldActivateAppCheck) {
     try {
       await FirebaseAppCheck.instance.activate(
-        androidProvider: kReleaseMode ? AndroidProvider.playIntegrity : AndroidProvider.debug,
+        androidProvider: kReleaseMode
+            ? AndroidProvider.playIntegrity
+            : AndroidProvider.debug,
         appleProvider: kReleaseMode
             ? AppleProvider.appAttestWithDeviceCheckFallback
             : AppleProvider.debug,
@@ -273,14 +278,23 @@ class _BorneAppState extends State<BorneApp> {
         barrierDismissible: false,
         builder: (ctx) => StatefulBuilder(
           builder: (dialogCtx, setDialogState) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(28),
+            ),
             title: Row(
               children: [
-                const Icon(Icons.admin_panel_settings_rounded, color: Colors.orange, size: 42),
+                const Icon(
+                  Icons.admin_panel_settings_rounded,
+                  color: Colors.orange,
+                  size: 42,
+                ),
                 const SizedBox(width: 16),
                 Text(
                   "Mode Maintenance",
-                  style: GoogleFonts.montserrat(fontSize: 28, fontWeight: FontWeight.bold),
+                  style: GoogleFonts.montserrat(
+                    fontSize: 28,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ],
             ),
@@ -292,14 +306,20 @@ class _BorneAppState extends State<BorneApp> {
                 children: [
                   Text(
                     "Saisissez le code PIN pharmacien pour quitter ou dissocier la borne.",
-                    style: GoogleFonts.montserrat(fontSize: 18, color: Colors.black87),
+                    style: GoogleFonts.montserrat(
+                      fontSize: 18,
+                      color: Colors.black87,
+                    ),
                   ),
                   if (_kioskPinHash == null || _kioskPinHash!.isEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: Text(
                         "PIN par défaut : 0000 (configurez un PIN personnel dans Apotech Manager).",
-                        style: GoogleFonts.montserrat(fontSize: 14, color: Colors.orange.shade800),
+                        style: GoogleFonts.montserrat(
+                          fontSize: 14,
+                          color: Colors.orange.shade800,
+                        ),
                       ),
                     ),
                   const SizedBox(height: 14),
@@ -334,10 +354,16 @@ class _BorneAppState extends State<BorneApp> {
                                         "Rafraîchissement lancé (${_formatPingTimestamp(DateTime.now())})";
                                   });
                                 },
-                                icon: const Icon(Icons.refresh_rounded, size: 18),
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 18,
+                                ),
                                 label: Text(
                                   "Forcer rafraîchissement",
-                                  style: GoogleFonts.montserrat(fontSize: 12, fontWeight: FontWeight.bold),
+                                  style: GoogleFonts.montserrat(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
                           ],
@@ -345,14 +371,20 @@ class _BorneAppState extends State<BorneApp> {
                         const SizedBox(height: 6),
                         Text(
                           "ID Pharmacie : ${_clientId ?? 'Non associée'}",
-                          style: GoogleFonts.montserrat(fontSize: 12, color: Colors.black87),
+                          style: GoogleFonts.montserrat(
+                            fontSize: 12,
+                            color: Colors.black87,
+                          ),
                         ),
                         AnimatedBuilder(
                           animation: CatalogService(),
                           builder: (_, __) => Text(
                             "Catalogue : ${CatalogService().products.length} produits "
                             "(${CatalogService().usingCdnSnapshot ? 'CDN Snapshot' : 'Firestore Direct'})",
-                            style: GoogleFonts.montserrat(fontSize: 12, color: Colors.black54),
+                            style: GoogleFonts.montserrat(
+                              fontSize: 12,
+                              color: Colors.black54,
+                            ),
                           ),
                         ),
                         if (healthStream != null)
@@ -363,13 +395,19 @@ class _BorneAppState extends State<BorneApp> {
                               final Color statusColor = h == null
                                   ? Colors.grey
                                   : (h.status == PosConnectionStatus.online
-                                      ? Colors.green.shade700
-                                      : (h.status == PosConnectionStatus.posOffline
-                                          ? Colors.orange.shade800
-                                          : Colors.red.shade700));
-                              final String statusText = h?.label ?? 'Vérification en cours...';
-                              final String pingText = _formatPingTimestamp(h?.lastSyncPing);
-                              final String svcVer = (h?.serviceVersion != null && h!.serviceVersion!.isNotEmpty)
+                                        ? Colors.green.shade700
+                                        : (h.status ==
+                                                  PosConnectionStatus.posOffline
+                                              ? Colors.orange.shade800
+                                              : Colors.red.shade700));
+                              final String statusText =
+                                  h?.label ?? 'Vérification en cours...';
+                              final String pingText = _formatPingTimestamp(
+                                h?.lastSyncPing,
+                              );
+                              final String svcVer =
+                                  (h?.serviceVersion != null &&
+                                      h!.serviceVersion!.isNotEmpty)
                                   ? ' (Sync v${h.serviceVersion})'
                                   : '';
                               return Padding(
@@ -379,7 +417,11 @@ class _BorneAppState extends State<BorneApp> {
                                   children: [
                                     Row(
                                       children: [
-                                        Icon(Icons.circle, size: 10, color: statusColor),
+                                        Icon(
+                                          Icons.circle,
+                                          size: 10,
+                                          color: statusColor,
+                                        ),
                                         const SizedBox(width: 6),
                                         Expanded(
                                           child: Text(
@@ -395,7 +437,10 @@ class _BorneAppState extends State<BorneApp> {
                                     ),
                                     Text(
                                       "Dernier ping SQL : $pingText",
-                                      style: GoogleFonts.montserrat(fontSize: 12, color: Colors.black54),
+                                      style: GoogleFonts.montserrat(
+                                        fontSize: 12,
+                                        color: Colors.black54,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -425,12 +470,18 @@ class _BorneAppState extends State<BorneApp> {
                     keyboardType: TextInputType.number,
                     maxLength: 8,
                     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    style: GoogleFonts.montserrat(fontSize: 26, letterSpacing: 6, fontWeight: FontWeight.bold),
+                    style: GoogleFonts.montserrat(
+                      fontSize: 26,
+                      letterSpacing: 6,
+                      fontWeight: FontWeight.bold,
+                    ),
                     decoration: InputDecoration(
                       labelText: "Code PIN",
                       counterText: '',
                       errorText: pinError,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
                     ),
                   ),
                 ],
@@ -441,13 +492,20 @@ class _BorneAppState extends State<BorneApp> {
                 onPressed: () => Navigator.pop(ctx, null),
                 child: Text(
                   "ANNULER",
-                  style: GoogleFonts.montserrat(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.grey[700]),
+                  style: GoogleFonts.montserrat(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                    color: Colors.grey[700],
+                  ),
                 ),
               ),
               if (_clientId != null)
                 OutlinedButton(
                   onPressed: () {
-                    if (ActivationService.verifyKioskPin(pinController.text, _kioskPinHash)) {
+                    if (ActivationService.verifyKioskPin(
+                      pinController.text,
+                      _kioskPinHash,
+                    )) {
                       Navigator.pop(ctx, 'logout');
                     } else {
                       setDialogState(() => pinError = "Code PIN incorrect");
@@ -455,17 +513,28 @@ class _BorneAppState extends State<BorneApp> {
                   },
                   child: Text(
                     "DISSOCIER BORNE",
-                    style: GoogleFonts.montserrat(fontWeight: FontWeight.bold, fontSize: 16),
+                    style: GoogleFonts.montserrat(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: kErrorRed,
-                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 28,
+                    vertical: 16,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                 ),
                 onPressed: () {
-                  if (ActivationService.verifyKioskPin(pinController.text, _kioskPinHash)) {
+                  if (ActivationService.verifyKioskPin(
+                    pinController.text,
+                    _kioskPinHash,
+                  )) {
                     Navigator.pop(ctx, 'exit');
                   } else {
                     setDialogState(() => pinError = "Code PIN incorrect");
@@ -473,7 +542,11 @@ class _BorneAppState extends State<BorneApp> {
                 },
                 child: Text(
                   "FERMER L'APP",
-                  style: GoogleFonts.montserrat(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                  style: GoogleFonts.montserrat(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
                 ),
               ),
             ],
@@ -515,10 +588,7 @@ class _BorneAppState extends State<BorneApp> {
         const SingleActivator(LogicalKeyboardKey.escape): _openMaintenanceMenu,
         const SingleActivator(LogicalKeyboardKey.f11): () {},
       },
-      child: Focus(
-        autofocus: true,
-        child: _buildContent(),
-      ),
+      child: Focus(autofocus: true, child: _buildContent()),
     );
   }
 
@@ -553,7 +623,10 @@ class _BorneAppState extends State<BorneApp> {
               child: SizedBox(
                 width: 80,
                 height: 80,
-                child: CircularProgressIndicator(color: _currentColor, strokeWidth: 6),
+                child: CircularProgressIndicator(
+                  color: _currentColor,
+                  strokeWidth: 6,
+                ),
               ),
             ),
           );
@@ -608,36 +681,74 @@ class _BorneAppState extends State<BorneApp> {
           onPrimary: Colors.white,
         ),
         textTheme: baseTextTheme.copyWith(
-          displayLarge: baseTextTheme.displayLarge?.copyWith(fontSize: 72 * kTotemScaleFactor),
-          displayMedium: baseTextTheme.displayMedium?.copyWith(fontSize: 56 * kTotemScaleFactor),
-          displaySmall: baseTextTheme.displaySmall?.copyWith(fontSize: 44 * kTotemScaleFactor),
-          headlineLarge: baseTextTheme.headlineLarge?.copyWith(fontSize: 40 * kTotemScaleFactor),
-          headlineMedium: baseTextTheme.headlineMedium?.copyWith(fontSize: 34 * kTotemScaleFactor),
-          headlineSmall: baseTextTheme.headlineSmall?.copyWith(fontSize: 28 * kTotemScaleFactor),
-          titleLarge: baseTextTheme.titleLarge?.copyWith(fontSize: 26 * kTotemScaleFactor),
-          titleMedium: baseTextTheme.titleMedium?.copyWith(fontSize: 22 * kTotemScaleFactor),
-          titleSmall: baseTextTheme.titleSmall?.copyWith(fontSize: 20 * kTotemScaleFactor),
-          bodyLarge: baseTextTheme.bodyLarge?.copyWith(fontSize: 22 * kTotemScaleFactor),
-          bodyMedium: baseTextTheme.bodyMedium?.copyWith(fontSize: 20 * kTotemScaleFactor),
-          bodySmall: baseTextTheme.bodySmall?.copyWith(fontSize: 18 * kTotemScaleFactor),
-          labelLarge: baseTextTheme.labelLarge?.copyWith(fontSize: 20 * kTotemScaleFactor),
-          labelMedium: baseTextTheme.labelMedium?.copyWith(fontSize: 18 * kTotemScaleFactor),
-          labelSmall: baseTextTheme.labelSmall?.copyWith(fontSize: 16 * kTotemScaleFactor),
+          displayLarge: baseTextTheme.displayLarge?.copyWith(
+            fontSize: 72 * kTotemScaleFactor,
+          ),
+          displayMedium: baseTextTheme.displayMedium?.copyWith(
+            fontSize: 56 * kTotemScaleFactor,
+          ),
+          displaySmall: baseTextTheme.displaySmall?.copyWith(
+            fontSize: 44 * kTotemScaleFactor,
+          ),
+          headlineLarge: baseTextTheme.headlineLarge?.copyWith(
+            fontSize: 40 * kTotemScaleFactor,
+          ),
+          headlineMedium: baseTextTheme.headlineMedium?.copyWith(
+            fontSize: 34 * kTotemScaleFactor,
+          ),
+          headlineSmall: baseTextTheme.headlineSmall?.copyWith(
+            fontSize: 28 * kTotemScaleFactor,
+          ),
+          titleLarge: baseTextTheme.titleLarge?.copyWith(
+            fontSize: 26 * kTotemScaleFactor,
+          ),
+          titleMedium: baseTextTheme.titleMedium?.copyWith(
+            fontSize: 22 * kTotemScaleFactor,
+          ),
+          titleSmall: baseTextTheme.titleSmall?.copyWith(
+            fontSize: 20 * kTotemScaleFactor,
+          ),
+          bodyLarge: baseTextTheme.bodyLarge?.copyWith(
+            fontSize: 22 * kTotemScaleFactor,
+          ),
+          bodyMedium: baseTextTheme.bodyMedium?.copyWith(
+            fontSize: 20 * kTotemScaleFactor,
+          ),
+          bodySmall: baseTextTheme.bodySmall?.copyWith(
+            fontSize: 18 * kTotemScaleFactor,
+          ),
+          labelLarge: baseTextTheme.labelLarge?.copyWith(
+            fontSize: 20 * kTotemScaleFactor,
+          ),
+          labelMedium: baseTextTheme.labelMedium?.copyWith(
+            fontSize: 18 * kTotemScaleFactor,
+          ),
+          labelSmall: baseTextTheme.labelSmall?.copyWith(
+            fontSize: 16 * kTotemScaleFactor,
+          ),
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: ElevatedButton.styleFrom(
             backgroundColor: primaryColor,
             foregroundColor: Colors.white,
             minimumSize: const Size(200, 80),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
             padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 48),
-            textStyle: GoogleFonts.montserrat(fontWeight: FontWeight.bold, fontSize: 24),
+            textStyle: GoogleFonts.montserrat(
+              fontWeight: FontWeight.bold,
+              fontSize: 24,
+            ),
           ),
         ),
         inputDecorationTheme: InputDecorationTheme(
           filled: true,
           fillColor: Colors.white,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 32,
+            vertical: 24,
+          ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(20),
             borderSide: BorderSide.none,
@@ -647,7 +758,9 @@ class _BorneAppState extends State<BorneApp> {
         cardTheme: CardThemeData(
           color: Colors.white,
           elevation: 6,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
           margin: const EdgeInsets.all(16),
         ),
         appBarTheme: AppBarTheme(
@@ -710,8 +823,8 @@ class ExitButtonWrapper extends StatelessWidget {
 class MyCustomScrollBehavior extends MaterialScrollBehavior {
   @override
   Set<PointerDeviceKind> get dragDevices => {
-        PointerDeviceKind.touch,
-        PointerDeviceKind.mouse,
-        PointerDeviceKind.trackpad,
-      };
+    PointerDeviceKind.touch,
+    PointerDeviceKind.mouse,
+    PointerDeviceKind.trackpad,
+  };
 }

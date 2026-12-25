@@ -32,6 +32,7 @@ hiddenimports = [
     "kapsul_sync.updater",
     "kapsul_sync.pos_adapters",
     "kapsul_sync.pos_adapters.base",
+    "kapsul_sync.pos_adapters.simulator",
     "kapsul_sync.pos_adapters.xpertpharm5",
     "kapsul_sync.sync_state",
     "kapsul_sync.catalogue_sync",

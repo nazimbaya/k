@@ -216,6 +216,26 @@ class _OrderSuccessScreenState extends State<OrderSuccessScreen>
                     ),
                   ),
                 ),
+                const SizedBox(height: 22),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.asset('assets/icone.png', width: 22, height: 22),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      "Propulsé par Apotech",
+                      style: GoogleFonts.montserrat(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey[500],
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

@@ -80,23 +80,33 @@ def run_diagnostics(
         )
     )
 
-    # 3. Drivers ODBC & chaîne de connexion
+    # 3. Drivers ODBC / LGO & chaîne de connexion
     driver_ok = False
     try:
         available = repo.list_available_drivers()
         driver = repo.get_driver_name()
-        pwd = config.resolve_sql_password()
-        conn_str_redacted = redact_secrets(
-            build_connection_string(config, driver_name=driver, password=pwd, read_only=True)
-        )
-        results.append(
-            CheckItem(
-                name="Driver ODBC SQL Server",
-                status="OK",
-                detail=f"Retenu='{driver}' | Disponibles={available} | Chaîne='{conn_str_redacted}'",
+        if getattr(repo, "adapter_name", "xpertpharm5") == "simulator":
+            results.append(
+                CheckItem(
+                    name="Adaptateur LGO (Mode Simulateur SQLite)",
+                    status="OK",
+                    detail=f"Driver='{driver}' | Base simulée='{getattr(repo, 'db_path', '')}'",
+                )
             )
-        )
-        driver_ok = True
+            driver_ok = True
+        else:
+            pwd = config.resolve_sql_password()
+            conn_str_redacted = redact_secrets(
+                build_connection_string(config, driver_name=driver, password=pwd, read_only=True)
+            )
+            results.append(
+                CheckItem(
+                    name="Driver ODBC SQL Server",
+                    status="OK",
+                    detail=f"Retenu='{driver}' | Disponibles={available} | Chaîne='{conn_str_redacted}'",
+                )
+            )
+            driver_ok = True
     except Exception as exc:
         results.append(
             CheckItem(

@@ -53,10 +53,15 @@ def make_product_doc_id(owner_id: str, ref_code: str, mode: str = "scoped") -> s
 
 
 def build_field_filter(field_path: str, op_string: str, value: Any) -> Any:
-    """Construit un ``FieldFilter`` Firestore (évite le warning de filtre positionnel)."""
-    from google.cloud.firestore_v1.base_query import FieldFilter  # type: ignore[import-not-found]
+    """Construit un ``FieldFilter`` Firestore (ou un filtre léger compatible ScopedFirestoreClient)."""
+    try:
+        from google.cloud.firestore_v1.base_query import FieldFilter  # type: ignore[import-not-found]
 
-    return FieldFilter(field_path, op_string, value)
+        return FieldFilter(field_path, op_string, value)
+    except Exception:
+        from types import SimpleNamespace
+
+        return SimpleNamespace(field_path=field_path, op_string=op_string, value=value)
 
 
 def get_server_timestamp(db: Any = None) -> Any:

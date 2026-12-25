@@ -15,6 +15,8 @@ from __future__ import annotations
 import datetime
 import json
 import logging
+import os
+import ssl
 import threading
 import time
 import urllib.error
@@ -42,6 +44,31 @@ class ScopedFirestoreError(RuntimeError):
         self.status_code = status_code
 
 
+def build_ssl_context() -> ssl.SSLContext:
+    """Construit un contexte TLS vérifié avec fallback certifi / magasin CA système (macOS/Linux)."""
+    ctx = ssl.create_default_context()
+    try:
+        if ctx.cert_store_stats().get("x509_ca", 0) > 0:
+            return ctx
+    except Exception:
+        pass
+
+    try:
+        import certifi  # type: ignore[import-not-found]
+
+        cafile = certifi.where()
+        if cafile and os.path.exists(cafile):
+            return ssl.create_default_context(cafile=cafile)
+    except Exception:
+        pass
+
+    for candidate in ("/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"):
+        if os.path.exists(candidate):
+            return ssl.create_default_context(cafile=candidate)
+
+    return ctx
+
+
 def _default_http_json(
     method: str,
     url: str,
@@ -59,7 +86,7 @@ def _default_http_json(
 
     request = urllib.request.Request(url=url, data=data, headers=req_headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as resp:
+        with urllib.request.urlopen(request, timeout=timeout, context=build_ssl_context()) as resp:
             raw = resp.read().decode("utf-8")
             return resp.status, (json.loads(raw) if raw.strip() else {})
     except urllib.error.HTTPError as exc:
@@ -255,8 +282,15 @@ def _build_write_operations(
     data: Mapping[str, Any],
     merge: bool = True,
     require_exists: bool = False,
+    precondition: Optional[Mapping[str, Any]] = None,
 ) -> list[dict[str, Any]]:
-    """Construit les opérations REST `:commit` (update + fieldTransforms SERVER_TIMESTAMP)."""
+    """Construit une opération REST `:commit` atomique (update + updateTransforms inline).
+
+    Fusionner ``update`` et ``updateTransforms`` dans une seule entrée ``Write`` est essentiel :
+    - 1 seule évaluation des ``firestore.rules`` (indispensable pour ``validOrderTransition``)
+    - 1 seule précondition optimiste ``currentDocument.updateTime``
+    - 2x moins d'opérations dans chaque batch Firestore
+    """
     fields: dict[str, Any] = {}
     update_mask_paths: list[str] = []
     transforms: list[dict[str, Any]] = []
@@ -268,27 +302,33 @@ def _build_write_operations(
             fields[key] = encode_firestore_value(val)
             update_mask_paths.append(key)
 
-    writes: list[dict[str, Any]] = []
+    doc_precondition: Optional[dict[str, Any]] = None
+    if precondition:
+        doc_precondition = dict(precondition)
+    elif require_exists:
+        doc_precondition = {"exists": True}
+
     if fields or not transforms:
         op: dict[str, Any] = {
             "update": {"name": doc_name, "fields": fields},
         }
         if merge:
             op["updateMask"] = {"fieldPaths": update_mask_paths}
-        if require_exists:
-            op["currentDocument"] = {"exists": True}
-        writes.append(op)
+        if transforms:
+            op["updateTransforms"] = transforms
+        if doc_precondition:
+            op["currentDocument"] = doc_precondition
+        return [op]
 
-    if transforms:
-        writes.append(
-            {
-                "transform": {
-                    "document": doc_name,
-                    "fieldTransforms": transforms,
-                }
-            }
-        )
-    return writes
+    transform_op: dict[str, Any] = {
+        "transform": {
+            "document": doc_name,
+            "fieldTransforms": transforms,
+        }
+    }
+    if doc_precondition:
+        transform_op["currentDocument"] = doc_precondition
+    return [transform_op]
 
 
 @dataclass(frozen=True)
@@ -296,6 +336,7 @@ class ScopedDocumentSnapshot:
     id: str
     exists: bool
     _data: Optional[dict[str, Any]]
+    update_time: Optional[str] = None
 
     def to_dict(self) -> Optional[dict[str, Any]]:
         return dict(self._data) if self._data is not None else None
@@ -312,8 +353,10 @@ class ScopedDocumentRef:
         return f"{self._client.documents_root}/{self.collection_name}/{self.id}"
 
     def get(self, transaction: Optional[ScopedTransaction] = None) -> ScopedDocumentSnapshot:
-        txn_id = transaction.transaction_id if transaction is not None else None
-        return self._client._get_document(self.collection_name, self.id, transaction_id=txn_id)
+        snap = self._client._get_document(self.collection_name, self.id)
+        if transaction is not None and snap.exists and snap.update_time:
+            transaction._record_read(self.resource_name, snap.update_time)
+        return snap
 
     def set(self, data: Mapping[str, Any], merge: bool = False) -> None:
         writes = _build_write_operations(self.resource_name, data, merge=merge, require_exists=False)
@@ -347,34 +390,51 @@ class ScopedWriteBatch:
 
 
 class ScopedTransaction:
-    """Transaction atomique Firestore REST v1 (`:beginTransaction` -> `:commit` / `:rollback`)."""
+    """Verrouillage optimiste atomique Firestore REST v1 via ``currentDocument.updateTime``.
+
+    Important : l'endpoint ``:beginTransaction`` de Firestore REST v1 refuse les JWT Firebase Auth
+    (403 PERMISSION_DENIED) et est réservé aux tokens OAuth2 IAM. Utiliser ``GET`` (capture
+    d'``updateTime``) suivi de ``:commit`` avec ``currentDocument: { updateTime }`` est 100%
+    compatible avec les Firebase Custom Tokens cloisonnés tout en garantissant l'atomicité
+    compare-and-swap côté serveur Firestore (``FAILED_PRECONDITION`` en cas de concurrence).
+    """
 
     def __init__(self, client: ScopedFirestoreClient) -> None:
         self._client = client
-        self.transaction_id: Optional[str] = None
+        self._read_update_times: dict[str, str] = {}
         self._writes: list[dict[str, Any]] = []
 
+    def _record_read(self, resource_name: str, update_time: str) -> None:
+        self._read_update_times[resource_name] = update_time
+
     def update(self, doc_ref: ScopedDocumentRef, data: Mapping[str, Any]) -> None:
+        update_time = self._read_update_times.get(doc_ref.resource_name)
+        precondition: Mapping[str, Any] = {"updateTime": update_time} if update_time else {"exists": True}
         self._writes.extend(
-            _build_write_operations(doc_ref.resource_name, data, merge=True, require_exists=True)
+            _build_write_operations(
+                doc_ref.resource_name,
+                data,
+                merge=True,
+                require_exists=True,
+                precondition=precondition,
+            )
         )
 
     def _run_callable(self, fn: Callable[[ScopedTransaction], Any]) -> Any:
-        self.transaction_id = self._client._begin_transaction()
+        self._read_update_times = {}
         self._writes = []
-        try:
-            result = fn(self)
-            if self._writes:
-                self._client._commit_writes(self._writes, transaction_id=self.transaction_id)
-            else:
-                self._client._rollback_transaction(self.transaction_id)
+        result = fn(self)
+        if not self._writes:
             return result
-        except Exception:
-            if self.transaction_id:
-                try:
-                    self._client._rollback_transaction(self.transaction_id)
-                except Exception:
-                    pass
+        try:
+            self._client._commit_writes(self._writes)
+            return result
+        except ScopedFirestoreError as exc:
+            # Concurrence (un autre connecteur a déjà modifié le document entre GET et COMMIT)
+            msg = str(exc)
+            if exc.status_code in (400, 409) and ("FAILED_PRECONDITION" in msg or "ABORTED" in msg):
+                LOGGER.debug("[SCOPED TXN] Concurrence détectée (precondition) : opération ignorée proprement.")
+                return None
             raise
 
 
@@ -559,6 +619,7 @@ class ScopedFirestoreClient:
             id=doc_id,
             exists=True,
             _data=decode_firestore_fields(raw.get("fields", {})),
+            update_time=str(raw.get("updateTime") or "") or None,
         )
 
     def _run_query(
@@ -608,6 +669,7 @@ class ScopedFirestoreClient:
                         id=doc_id,
                         exists=True,
                         _data=decode_firestore_fields(doc.get("fields", {})),
+                        update_time=str(doc.get("updateTime") or "") or None,
                     )
                 )
         return results

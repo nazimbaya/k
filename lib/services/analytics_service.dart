@@ -54,11 +54,11 @@ class AnalyticsService {
         'date': formatDay(now),
         'updatedAt': FieldValue.serverTimestamp(),
         'productViews': FieldValue.increment(1),
-        'topProducts.$key': FieldValue.increment(1),
+        'topProducts': {key: FieldValue.increment(1)},
       };
       if (!product.isAvailable) {
         updates['outOfStockClicks'] = FieldValue.increment(1);
-        updates['outOfStockProducts.$key'] = FieldValue.increment(1);
+        updates['outOfStockProducts'] = {key: FieldValue.increment(1)};
       }
       await FirebaseFirestore.instance
           .collection('analytics_daily')
@@ -90,7 +90,7 @@ class AnalyticsService {
               'date': formatDay(now),
               'updatedAt': FieldValue.serverTimestamp(),
               'missedSearches': FieldValue.increment(1),
-              'missedQueries.$key': FieldValue.increment(1),
+              'missedQueries': {key: FieldValue.increment(1)},
             }, SetOptions(merge: true));
       } catch (e) {
         debugPrint('[ANALYTICS] scheduleMissedSearch ignoré : $e');
@@ -112,7 +112,7 @@ class AnalyticsService {
             'date': formatDay(now),
             'updatedAt': FieldValue.serverTimestamp(),
             'adImpressions': FieldValue.increment(1),
-            'adViews.$key': FieldValue.increment(1),
+            'adViews': {key: FieldValue.increment(1)},
           }, SetOptions(merge: true));
     } catch (e) {
       debugPrint('[ANALYTICS] trackAdImpression ignoré : $e');

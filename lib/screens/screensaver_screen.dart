@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:carousel_slider/carousel_slider.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:video_player/video_player.dart';
 
 class ScreensaverScreen extends StatefulWidget {
@@ -142,14 +143,117 @@ class _ScreensaverScreenState extends State<ScreensaverScreen> {
   }
 
   Widget _buildDefaultScreensaver() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.touch_app, size: 80, color: Colors.white.withOpacity(0.5)),
-          const SizedBox(height: 40),
-          const BlinkingText(),
-        ],
+    final Color primary = Theme.of(context).primaryColor;
+    final HSLColor hsl = HSLColor.fromColor(primary);
+    final Color deepAccent = hsl.withLightness((hsl.lightness - 0.18).clamp(0.08, 0.45)).toColor();
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [primary, deepAccent, const Color(0xFF12177B)],
+        ),
+      ),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 40),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              // Haut : Badge discret libre-service
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(30),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+                ),
+                child: Text(
+                  "BORNE PARAPHARMACIE EN LIBRE-SERVICE",
+                  style: GoogleFonts.montserrat(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2.2,
+                  ),
+                ),
+              ),
+
+              // Centre : Emblème Apotech + promesse lisible à 3 mètres
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 156,
+                    height: 156,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(38),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.25),
+                          blurRadius: 36,
+                          offset: const Offset(0, 14),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(26),
+                      child: Image.asset(
+                        'assets/icone.png',
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 36),
+                  Text(
+                    "Trouvez vos soins\nen quelques secondes",
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.montserrat(
+                      color: Colors.white,
+                      fontSize: 48,
+                      fontWeight: FontWeight.w900,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    "Parcourez le catalogue disponible en rayon,\ncommandez ici et retirez directement au comptoir.",
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.montserrat(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w500,
+                      height: 1.45,
+                    ),
+                  ),
+                  const SizedBox(height: 44),
+                  const BlinkingText(),
+                ],
+              ),
+
+              // Bas : Signature discrète Apotech
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.verified_outlined, color: Colors.white.withValues(alpha: 0.75), size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    "Propulsé par Apotech",
+                    style: GoogleFonts.montserrat(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -82,11 +82,10 @@ class TestScopedConnectorAuthAndRest(unittest.TestCase):
         def fake_http(method, url, payload, headers, timeout):
             self.assertEqual(headers["Authorization"], "Bearer tok_scoped")
             requests_seen.append((method, url, payload or {}))
-            if url.endswith("/documents:beginTransaction"):
-                return 200, {"transaction": "txn_abc"}
             if "/documents/orders/ord1" in url and method == "GET":
                 return 200, {
                     "name": "projects/forum-fd15c/databases/(default)/documents/orders/ord1",
+                    "updateTime": "2026-12-25T12:58:01.123456Z",
                     "fields": {"status": {"stringValue": "pending"}, "ownerId": {"stringValue": "pharmA"}},
                 }
             if url.endswith("/documents:commit"):
@@ -96,6 +95,7 @@ class TestScopedConnectorAuthAndRest(unittest.TestCase):
                     {
                         "document": {
                             "name": "projects/forum-fd15c/databases/(default)/documents/orders/ord1",
+                            "updateTime": "2026-12-25T12:58:01.123456Z",
                             "fields": {"status": {"stringValue": "pending"}},
                         }
                     }
@@ -105,7 +105,7 @@ class TestScopedConnectorAuthAndRest(unittest.TestCase):
         fake_mgr = SimpleNamespace(get_id_token=lambda force_refresh=False: "tok_scoped")
         client = ScopedFirestoreClient(project_id="forum-fd15c", token_manager=fake_mgr, http_client=fake_http)
 
-        # Batch avec SERVER_TIMESTAMP
+        # Batch avec SERVER_TIMESTAMP fusionné dans 1 seul Write via updateTransforms
         batch = client.batch()
         batch.set(
             client.collection("products").document("pharmA_P1"),
@@ -114,8 +114,11 @@ class TestScopedConnectorAuthAndRest(unittest.TestCase):
         )
         batch.commit()
         commit_body = requests_seen[-1][2]
-        self.assertEqual(len(commit_body["writes"]), 2)
-        self.assertEqual(commit_body["writes"][1]["transform"]["fieldTransforms"][0]["setToServerValue"], "REQUEST_TIME")
+        self.assertEqual(len(commit_body["writes"]), 1)
+        self.assertEqual(
+            commit_body["writes"][0]["updateTransforms"][0]["setToServerValue"],
+            "REQUEST_TIME",
+        )
 
         # Query avec FieldFilter-like object
         flt = SimpleNamespace(field_path="ownerId", op_string="==", value="pharmA")
@@ -123,15 +126,29 @@ class TestScopedConnectorAuthAndRest(unittest.TestCase):
         self.assertEqual(len(docs), 1)
         self.assertEqual(docs[0].id, "ord1")
 
-        # Transaction atomique
+        # Transaction optimiste atomique (GET updateTime -> :commit avec currentDocument.updateTime, sans :beginTransaction)
         txn = client.transaction()
-        claimed = txn._run_callable(
-            lambda t: (
-                t.update(client.collection("orders").document("ord1"), {"status": "processing"})
-                or client.collection("orders").document("ord1").get(transaction=t).to_dict()
+        def _claim(t):
+            snap = client.collection("orders").document("ord1").get(transaction=t)
+            t.update(
+                client.collection("orders").document("ord1"),
+                {"status": "processing", "processingStartedAt": SERVER_TIMESTAMP_SENTINEL},
             )
-        )
+            return snap.to_dict()
+
+        claimed = txn._run_callable(_claim)
         self.assertEqual(claimed["status"], "pending")
+        self.assertFalse(any("beginTransaction" in u for _, u, _ in requests_seen))
+        txn_commit = requests_seen[-1][2]
+        self.assertEqual(len(txn_commit["writes"]), 1)
+        self.assertEqual(
+            txn_commit["writes"][0]["currentDocument"],
+            {"updateTime": "2026-12-25T12:58:01.123456Z"},
+        )
+        self.assertEqual(
+            txn_commit["writes"][0]["updateTransforms"][0]["fieldPath"],
+            "processingStartedAt",
+        )
 
 
 class TestConfigConnectorSecretAndPosAdapters(unittest.TestCase):
@@ -181,6 +198,43 @@ class TestConfigConnectorSecretAndPosAdapters(unittest.TestCase):
         bad_cfg = AppConfig(server_name=r"S\I", database_name="DB", pharmacie_uid="u1", pos_adapter="unknown_lgo")
         with self.assertRaises(ConfigError):
             create_pos_adapter(bad_cfg)
+
+    def test_simulated_pos_adapter_sqlite_seed_and_idempotent_order(self) -> None:
+        import datetime
+        from kapsul_sync.sql_client import OrderLineInput
+
+        self.assertIn("simulator", list_pos_adapters())
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = AppConfig(
+                server_name="SIM",
+                database_name="SIM_DB",
+                pharmacie_uid="u_sim",
+                pos_adapter="simulator",
+                data_dir=Path(tmp),
+            )
+            adapter = create_pos_adapter(cfg)
+            adapter.probe_connectivity()
+            cat = adapter.fetch_catalogue_products()
+            self.assertEqual(len(cat), 8)
+            stocks = {s.code_produit: s for s in adapter.fetch_stock_prices()}
+            self.assertEqual(stocks["SIM1001"].stock, 12.0)
+            self.assertEqual(stocks["SIM1008"].stock, 0.0)
+
+            line = OrderLineInput(
+                code_detail="DTL1",
+                order_row=1,
+                code_produit="SIM1001",
+                quantity=2.0,
+                prix_ttc=2600.0,
+                taux_tva=0.0,
+            )
+            inserted_1 = adapter.insert_order_idempotent("KAPSIM001", "BORNE-4242", datetime.datetime.now(), [line])
+            inserted_2 = adapter.insert_order_idempotent("KAPSIM001", "BORNE-4242", datetime.datetime.now(), [line])
+            self.assertTrue(inserted_1)
+            self.assertFalse(inserted_2)
+            self.assertTrue(adapter.sale_exists("KAPSIM001"))
+            after = adapter.fetch_products_pricing_and_stock(["SIM1001"])
+            self.assertEqual(after["SIM1001"].stock, 10.0)
 
 
 class TestUpdaterSha256(unittest.TestCase):

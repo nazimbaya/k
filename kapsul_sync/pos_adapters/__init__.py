@@ -6,10 +6,12 @@ from typing import Any, Callable, Optional, Sequence, Type
 
 from ..config import AppConfig, ConfigError
 from .base import PosAdapter
+from .simulator import SimulatedPosAdapter
 from .xpertpharm5 import XpertPharm5Adapter
 
 POS_ADAPTER_REGISTRY: dict[str, Type[PosAdapter]] = {
     "xpertpharm5": XpertPharm5Adapter,
+    "simulator": SimulatedPosAdapter,
 }
 
 

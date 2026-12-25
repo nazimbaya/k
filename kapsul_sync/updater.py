@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from . import __version__
+from .scoped_firestore import build_ssl_context
 
 LOGGER = logging.getLogger("kapsul.updater")
 
@@ -53,7 +54,7 @@ def compare_semver(a: str, b: str) -> int:
 
 def _default_fetch_json(url: str, timeout: float = 10.0) -> dict[str, Any]:
     req = urllib.request.Request(url=url, headers={"Accept": "application/json"}, method="GET")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with urllib.request.urlopen(req, timeout=timeout, context=build_ssl_context()) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
 
@@ -111,7 +112,7 @@ def download_and_verify_update(
     hasher = hashlib.sha256()
 
     try:
-        with urllib.request.urlopen(download_url, timeout=timeout) as resp, tmp_file.open("wb") as out:
+        with urllib.request.urlopen(download_url, timeout=timeout, context=build_ssl_context()) as resp, tmp_file.open("wb") as out:
             while True:
                 chunk = resp.read(65536)
                 if not chunk:
